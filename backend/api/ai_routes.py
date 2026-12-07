@@ -1,0 +1,109 @@
+﻿import logging
+
+from fastapi import APIRouter, HTTPException
+from pydantic import BaseModel, Field
+
+from backend.ai.analyzer import ArticleAnalyzer
+from backend.rag.vector_store import VectorStore
+from backend.rag.rag_engine import RAGEngine
+
+
+logger = logging.getLogger(__name__)
+
+router = APIRouter(
+    prefix="/api/ai",
+    tags=["Intelligence artificielle"]
+)
+
+
+class ArticleRequest(BaseModel):
+
+    title: str = Field(min_length=1, max_length=500)
+    content: str = Field(min_length=1, max_length=30000)
+
+
+class SearchRequest(BaseModel):
+
+    query: str = Field(min_length=1, max_length=2000)
+    limit: int = Field(default=5, ge=1, le=10)
+
+
+class ChatRequest(BaseModel):
+
+    question: str = Field(min_length=1, max_length=2000)
+    limit: int = Field(default=3, ge=1, le=10)
+
+
+@router.get("/status")
+def status():
+
+    return {
+        "status": "ok",
+        "service": "TechWatch AI"
+    }
+
+
+@router.post("/analyze")
+def analyze_article(request: ArticleRequest):
+
+    if not request.title.strip() or not request.content.strip():
+        raise HTTPException(400, "Titre et contenu obligatoires.")
+
+    try:
+
+        analyzer = ArticleAnalyzer()
+
+        return analyzer.analyze(
+            request.title,
+            request.content
+        )
+
+    except Exception:
+        logger.exception("Echec de l'analyse IA")
+        raise HTTPException(503, "Service IA indisponible.")
+
+
+@router.post("/search")
+def search_articles(request: SearchRequest):
+
+    if not request.query.strip():
+        raise HTTPException(400, "Recherche obligatoire.")
+
+    try:
+
+        store = VectorStore()
+
+        results = store.search(
+            request.query,
+            limit=request.limit
+        )
+
+        return {
+            "query": request.query,
+            "count": len(results),
+            "results": results
+        }
+
+    except Exception:
+        logger.exception("Echec de la recherche")
+        raise HTTPException(503, "Recherche indisponible.")
+
+
+@router.post("/chat")
+def chat(request: ChatRequest):
+
+    if not request.question.strip():
+        raise HTTPException(400, "Question obligatoire.")
+
+    try:
+
+        rag = RAGEngine()
+
+        return rag.ask(
+            request.question,
+            limit=request.limit
+        )
+
+    except Exception:
+        logger.exception("Echec du RAG")
+        raise HTTPException(503, "Assistant indisponible.")
