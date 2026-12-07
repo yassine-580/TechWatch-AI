@@ -1,8 +1,14 @@
 ﻿import os
+import time
+import logging
+
 from dotenv import load_dotenv
 from google import genai
+from google.genai import errors
 
 load_dotenv()
+
+logger = logging.getLogger(__name__)
 
 
 class GeminiService:
@@ -25,13 +31,34 @@ class GeminiService:
         if not prompt.strip():
             raise ValueError("Le prompt ne doit pas etre vide.")
 
-        response = self.client.models.generate_content(
-            model=self.model,
-            contents=prompt
-        )
+        max_attempts = 3
 
-        if not response.text:
-            raise RuntimeError("Gemini a retourne une reponse vide.")
+        for attempt in range(max_attempts):
 
-        return response.text
+            try:
+                response = self.client.models.generate_content(
+                    model=self.model,
+                    contents=prompt
+                )
 
+                if not response.text:
+                    raise RuntimeError("Reponse Gemini vide.")
+
+                return response.text.strip()
+
+            except errors.ServerError as exc:
+
+                if exc.code not in (500, 502, 503, 504):
+                    raise
+
+                if attempt == max_attempts - 1:
+                    raise
+
+                delay = 2 ** (attempt + 1)
+
+                logger.warning(
+                    "Gemini indisponible. Nouvelle tentative dans %s secondes.",
+                    delay
+                )
+
+                time.sleep(delay)
