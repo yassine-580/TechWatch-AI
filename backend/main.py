@@ -1,4 +1,4 @@
-"""Point d'entrée de l'API FastAPI TechWatch AI."""
+﻿"""Point d'entree de l'API FastAPI TechWatch AI."""
 
 import asyncio
 from contextlib import asynccontextmanager
@@ -8,11 +8,12 @@ from fastapi import FastAPI
 
 from backend.automation.scheduler import start_scheduler, stop_scheduler
 from backend.api.routes import router
+from backend.api.ai_routes import router as ai_router
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-    """Démarre le planificateur avec l'API et l'arrête à sa fermeture."""
+    """Demarre le planificateur avec l'API et l'arrete a sa fermeture."""
     try:
         start_scheduler()
         yield
@@ -22,6 +23,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
 app = FastAPI(title="TechWatch AI API", lifespan=lifespan)
 app.include_router(router)
+app.include_router(ai_router)
 
 
 @app.get("/health", tags=["health"])
