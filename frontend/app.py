@@ -1,6 +1,7 @@
 ﻿import os
 import requests
 import streamlit as st
+from dashboard import show_dashboard
 
 
 API_URL = os.getenv(
@@ -50,6 +51,7 @@ with st.sidebar:
     page = st.radio(
         "Fonctionnalites",
         [
+            "Tableau de bord",
             "Assistant IA",
             "Recherche semantique",
             "Analyse d'article"
@@ -62,7 +64,11 @@ with st.sidebar:
     st.caption("Yassine Benkassou & Aymen Abouzya")
 
 
-if page == "Assistant IA":
+if page == "Tableau de bord":
+
+    show_dashboard(API_URL)
+
+elif page == "Assistant IA":
 
     st.header("Assistant intelligent")
 

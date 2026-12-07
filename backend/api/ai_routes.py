@@ -107,3 +107,57 @@ def chat(request: ChatRequest):
     except Exception:
         logger.exception("Echec du RAG")
         raise HTTPException(503, "Assistant indisponible.")
+
+
+@router.get("/stats")
+def get_stats():
+
+    from collections import Counter
+
+    try:
+
+        store = VectorStore()
+
+        data = store.collection.get(
+            include=["metadatas"]
+        )
+
+        articles = []
+        categories = Counter()
+
+        for article_id, metadata in zip(
+            data["ids"],
+            data["metadatas"] or []
+        ):
+
+            metadata = metadata or {}
+
+            category = metadata.get(
+                "category", "Autre"
+            )
+
+            categories[category] += 1
+
+            articles.append({
+                "id": article_id,
+                "title": metadata.get("title", "Sans titre"),
+                "category": category,
+                "url": metadata.get("url", "")
+            })
+
+        return {
+            "total_articles": len(articles),
+            "total_categories": len(categories),
+            "categories": dict(categories),
+            "embedding_model": store.embedding_service.model,
+            "articles": articles
+        }
+
+    except Exception:
+
+        logger.exception("Echec des statistiques")
+
+        raise HTTPException(
+            503,
+            "Statistiques indisponibles."
+        )

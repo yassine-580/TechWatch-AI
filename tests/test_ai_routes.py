@@ -105,3 +105,57 @@ def test_service_unavailable():
         )
 
         assert response.status_code == 503
+
+
+def test_stats():
+
+    with patch("backend.api.ai_routes.VectorStore") as mock:
+
+        store = mock.return_value
+
+        store.embedding_service.model = "test-model"
+
+        store.collection.get.return_value = {
+            "ids": ["1", "2"],
+            "metadatas": [
+                {
+                    "title": "Python",
+                    "category": "Developpement logiciel"
+                },
+                {
+                    "title": "Cybersecurite",
+                    "category": "Cybersecurite"
+                }
+            ]
+        }
+
+        response = client.get("/api/ai/stats")
+
+        assert response.status_code == 200
+
+        data = response.json()
+
+        assert data["total_articles"] == 2
+        assert data["total_categories"] == 2
+        assert data["categories"]["Cybersecurite"] == 1
+        assert len(data["articles"]) == 2
+
+
+def test_empty_stats():
+
+    with patch("backend.api.ai_routes.VectorStore") as mock:
+
+        store = mock.return_value
+
+        store.embedding_service.model = "test-model"
+
+        store.collection.get.return_value = {
+            "ids": [],
+            "metadatas": []
+        }
+
+        response = client.get("/api/ai/stats")
+
+        assert response.status_code == 200
+        assert response.json()["total_articles"] == 0
+        assert response.json()["total_categories"] == 0
