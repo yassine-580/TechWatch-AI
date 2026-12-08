@@ -189,3 +189,22 @@ def process_articles(limit: int = 5):
             503,
             "Pipeline indisponible."
         )
+
+
+@router.get("/catalog")
+def article_catalog():
+
+    from backend.database.catalog import get_catalog
+
+    try:
+
+        return get_catalog()
+
+    except Exception:
+
+        logger.exception("Echec du catalogue RSS")
+
+        raise HTTPException(
+            503,
+            "Catalogue indisponible."
+        )

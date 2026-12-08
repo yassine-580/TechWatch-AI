@@ -1,7 +1,8 @@
-﻿import os
+import os
 import requests
 import streamlit as st
 from dashboard import show_dashboard
+from catalog import show_catalog
 
 
 API_URL = os.getenv(
@@ -52,6 +53,7 @@ with st.sidebar:
         "Fonctionnalites",
         [
             "Tableau de bord",
+            "Catalogue RSS",
             "Assistant IA",
             "Recherche semantique",
             "Analyse d'article"
@@ -67,6 +69,11 @@ with st.sidebar:
 if page == "Tableau de bord":
 
     show_dashboard(API_URL)
+
+elif page == "Catalogue RSS":
+
+    show_catalog(API_URL)
+
 
 elif page == "Assistant IA":
 
@@ -103,6 +110,12 @@ elif page == "Assistant IA":
                         st.caption(
                             f"Distance : {source['distance']:.4f}"
                         )
+
+                        url = source.get("url", "")
+
+                        if url.startswith(("http://", "https://")):
+                            st.markdown("[Lire la source](" + url + ")")
+
 
     question = st.chat_input(
         "Posez votre question..."
@@ -146,6 +159,12 @@ elif page == "Assistant IA":
                         st.caption(
                             f"Distance : {source['distance']:.4f}"
                         )
+
+                        url = source.get("url", "")
+
+                        if url.startswith(("http://", "https://")):
+                            st.markdown("[Lire la source](" + url + ")")
+
 
                 st.session_state.messages.append({
                     "role": "assistant",
