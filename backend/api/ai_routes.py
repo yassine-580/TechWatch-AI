@@ -161,3 +161,31 @@ def get_stats():
             503,
             "Statistiques indisponibles."
         )
+
+
+@router.post("/process")
+def process_articles(limit: int = 5):
+
+    from backend.integration.pipeline import ArticlePipeline
+
+    if not 1 <= limit <= 100:
+
+        raise HTTPException(
+            400,
+            "La limite doit etre entre 1 et 100."
+        )
+
+    try:
+
+        pipeline = ArticlePipeline()
+
+        return pipeline.run(limit=limit)
+
+    except Exception:
+
+        logger.error("Echec du pipeline IA")
+
+        raise HTTPException(
+            503,
+            "Pipeline indisponible."
+        )
