@@ -1,7 +1,11 @@
 ﻿import os
+from pathlib import Path
 import chromadb
 
 from backend.ai.embeddings import EmbeddingService
+
+
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
 
 class VectorStore:
@@ -12,10 +16,12 @@ class VectorStore:
             embedding_service or EmbeddingService()
         )
 
-        self.path = path or os.getenv(
-            "CHROMA_DB_PATH",
-            "data/chroma_db"
-        )
+        configured_path = path or os.getenv("CHROMA_DB_PATH") or "data/chroma_db"
+        configured_path = Path(configured_path)
+        if configured_path.is_absolute():
+            self.path = str(configured_path)
+        else:
+            self.path = str((PROJECT_ROOT / configured_path).resolve())
 
         self.client = chromadb.PersistentClient(
             path=self.path
