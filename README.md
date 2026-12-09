@@ -1,143 +1,218 @@
-﻿# TechWatch AI
+# TechWatch AI
 
 ## Présentation
 
-TechWatch-AI est une plateforme de veille technologique. La partie actuellement
-documentée fournit la collecte de flux RSS, le stockage SQLite, une API FastAPI,
-une collecte périodique optionnelle et la génération de rapports PDF.
+TechWatch AI est une plateforme locale de veille technologique. Elle collecte
+des articles RSS, les conserve dans SQLite, peut les analyser avec Google
+Gemini, les indexer dans ChromaDB pour la recherche sémantique et le RAG, et
+les présenter dans une interface Streamlit. Des services distincts génèrent
+des rapports PDF et peuvent les envoyer par e-mail.
 
-## Technologies actuellement utilisées
+Les modules IA, RAG et Streamlit sont implémentés. Les tests automatisés
+simulent les appels aux services externes; ils ne constituent pas une
+validation en direct des identifiants, quotas ou disponibilités de Gemini et
+SMTP.
 
-- Python 3.11 ou plus récent
-- Feedparser pour lire les flux RSS
-- FastAPI et Pydantic pour l'API
-- SQLAlchemy et SQLite pour stocker les articles
-- APScheduler pour planifier la collecte
-- ReportLab pour générer les rapports PDF
-- `smtplib` et `email.message` pour le module d'envoi d'e-mails
-- `python-dotenv` pour charger `.env`
-- pytest et `httpx2` pour les tests
-- Uvicorn pour lancer l'API
+## Architecture et flux de données
 
-Google Gemini, LangChain, ChromaDB/RAG et Streamlit sont prévus ou en
-développement; ils ne sont pas présentés ici comme des fonctionnalités
-opérationnelles.
+1. APScheduler déclenche périodiquement la collecte des flux configurés.
+   FastAPI démarre et arrête le planificateur avec son cycle de vie.
+2. Le collecteur RSS extrait les articles et l'ingestion les enregistre dans
+   `techwatch.db`. Le lien est unique; une collecte ne remplace pas les
+   articles déjà stockés.
+3. Le pipeline d'analyse appelle Gemini pour produire un résumé, une catégorie,
+   des mots-clés et un score, puis conserve l'analyse dans SQLite et indexe
+   l'article dans ChromaDB avec ses embeddings.
+4. Les fonctions de recherche et de chat récupèrent du contexte dans ChromaDB;
+   le RAG transmet ce contexte à Gemini pour composer une réponse avec ses
+   sources.
+5. Streamlit appelle les endpoints FastAPI pour le tableau de bord, le
+   catalogue, l'analyse, la recherche sémantique et le chat.
+6. Le générateur PDF lit le catalogue SQLite. Le service e-mail peut joindre
+   un rapport PDF et l'envoyer via SMTP.
 
-## Structure du projet
+Le scheduler automatise **la collecte RSS uniquement**. Le pipeline IA est
+déclenché par l'endpoint `/api/ai/process` ou par le service
+`run_automatic_analysis()` appelé explicitement; il n'est pas planifié par
+APScheduler. La génération PDF et l'envoi d'e-mail ne sont pas des tâches
+planifiées ni des endpoints HTTP.
+
+## Technologies
+
+- Python (environnement validé : Python 3.14.3)
+- FastAPI, Pydantic et Uvicorn
+- `python-dotenv` pour charger la configuration locale
+- Feedparser pour la lecture RSS
+- SQLAlchemy et SQLite pour les articles et analyses
+- APScheduler pour la collecte périodique
+- Google Gen AI pour l'analyse, les embeddings et les réponses RAG
+- ChromaDB pour l'index vectoriel; LangChain Core pour les prompts
+- Streamlit, Requests et Pandas pour l'interface
+- ReportLab pour les rapports PDF; `smtplib` et `email.message` pour SMTP
+- pytest pour les tests
+
+Les dépendances Python sont épinglées dans [requirements.txt](requirements.txt).
+
+## Organisation du dépôt
 
 ```text
 TechWatch-AI/
 ├── backend/
-│   ├── api/
-│   │   └── routes.py
-│   ├── automation/
-│   │   └── scheduler.py
-│   ├── collection/
-│   │   ├── rss_collector.py
-│   │   └── ingestion_service.py
-│   ├── database/
-│   │   └── database.py
-│   ├── reports/
-│   │   ├── pdf_generator.py
-│   │   └── email_sender.py
-│   └── main.py
-├── tests/
-├── .env.example
-├── .gitignore
+│   ├── ai/                 # Gemini, analyse, embeddings
+│   ├── api/                # Routes RSS/articles et routes IA
+│   ├── automation/         # Scheduler RSS
+│   ├── collection/         # Collecteur RSS et ingestion
+│   ├── database/           # SQLite, analyses et catalogue
+│   ├── integration/        # Pipeline d'analyse et orchestration
+│   ├── rag/                # ChromaDB, recherche et RAG
+│   ├── reports/            # Génération PDF et envoi e-mail
+│   ├── demo_api.py         # Application de démonstration distincte
+│   └── main.py             # Application FastAPI principale
+├── frontend/               # Application Streamlit et ses vues
+├── tests/                  # Tests automatisés
+├── .streamlit/             # Configuration de présentation Streamlit
+├── .env.example            # Modèle des variables d'environnement
 ├── requirements.txt
 └── README.md
 ```
 
-Les répertoires `backend/ai/`, `backend/rag/` et `frontend/` sont réservés aux
-fonctionnalités IA, RAG et interface qui ne sont pas encore documentées comme
-opérationnelles.
-
-## Prérequis
-
-- Windows avec PowerShell
-- Python 3.11 ou plus récent
-- Un terminal ouvert à la racine du dépôt
+Les données locales incluent `techwatch.db`, le répertoire ChromaDB configuré
+et les PDF générés. `backend.demo_api` est une application distincte; les
+commandes et endpoints ci-dessous concernent `backend.main:app`.
 
 ## Installation
 
-Depuis la racine du dépôt, créez puis activez un environnement virtuel :
+Depuis PowerShell, à la racine du dépôt, créez l'environnement dédié et
+installez les dépendances :
 
 ```powershell
-python -m venv .venv
-.\.venv\Scripts\Activate.ps1
+python -m venv .venv-1
+.\.venv-1\Scripts\python.exe -m pip install -r requirements.txt
 ```
 
-Installez les dépendances déclarées :
-
-```powershell
-python -m pip install -r requirements.txt
-```
+Python 3.14.3 est la version utilisée pour la validation du projet. Si vous
+utilisez une autre version, vérifiez la compatibilité des dépendances épinglées.
 
 ## Configuration
 
-Copiez le modèle de configuration à la racine du projet :
+Créez le fichier local `.env` à partir du modèle :
 
 ```powershell
 Copy-Item .env.example .env
 ```
 
-Remplacez les valeurs entre chevrons dans `.env` par vos propres paramètres.
-Le fichier `.env` est ignoré par Git; ne partagez pas ses valeurs sensibles.
+Renseignez dans `.env` les valeurs nécessaires à votre installation. Le
+fichier `.env` est ignoré par Git : ne publiez ni ne partagez ses secrets.
 L'application charge `.env`, pas `.env.example`.
 
 | Variable | Utilisation |
 |---|---|
-| `RSS_FEED_URLS` | URL des flux RSS à collecter, séparées par des virgules. Aucune URL n'est ajoutée par défaut. |
-| `RSS_COLLECTION_INTERVAL_MINUTES` | Intervalle de collecte en minutes; entier strictement positif. Valeur par défaut : `60`. |
+| `RSS_FEED_URLS` | URL des flux RSS autorisés, séparées par des virgules. Aucun flux n'est configuré par défaut dans le modèle. |
+| `RSS_COLLECTION_INTERVAL_MINUTES` | Intervalle positif de collecte; valeur du modèle : `60` minutes. |
+| `GEMINI_API_KEY` | Clé d'accès à Google Gemini; ne jamais la partager ni la committer. |
+| `GEMINI_MODEL` | Modèle Gemini utilisé pour l'analyse et la génération de texte. |
+| `GEMINI_EMBEDDING_MODEL` | Modèle Gemini utilisé pour créer les embeddings. |
+| `CHROMA_DB_PATH` | Répertoire de persistance ChromaDB; un chemin relatif est résolu depuis la racine du dépôt. |
+| `TECHWATCH_API_URL` | URL de base de l'API IA utilisée par Streamlit; valeur du modèle : `http://127.0.0.1:8000/api/ai`. |
+| `AI_ANALYSIS_LIMIT` | Nombre maximal d'articles traités par l'endpoint `/api/ai/process`; valeur du modèle : `3`. |
 | `SMTP_HOST` | Hôte du serveur SMTP. |
-| `SMTP_PORT` | Port SMTP, entier entre `1` et `65535`. |
-| `SMTP_SENDER` | Adresse de l'expéditeur. |
-| `SMTP_PASSWORD` | Mot de passe SMTP. |
-| `SMTP_RECIPIENT` | Adresse du destinataire du bulletin. |
+| `SMTP_PORT` | Port SMTP; valeur du modèle : `587`. |
+| `SMTP_SENDER` | Adresse e-mail de l'expéditeur. |
+| `SMTP_PASSWORD` | Mot de passe SMTP; ne jamais le partager ni le committer. |
+| `SMTP_RECIPIENT` | Adresse e-mail destinataire du rapport. |
 
-Si `RSS_FEED_URLS` est absent ou vide, l'API peut démarrer, mais le scheduler
-ne lance pas de collecte périodique. Les paramètres SMTP sont requis lorsque
-`send_report_email()` est appelé. L'envoi d'e-mail n'est pas déclenché par une
-route API ou par le scheduler.
+Si `RSS_FEED_URLS` est absent ou vide, FastAPI peut démarrer, mais le scheduler
+ne planifie pas de collecte. Le premier déclenchement périodique intervient
+après l'intervalle configuré. L'endpoint `/api/ingest` n'accepte que des URL
+présentes dans la configuration RSS.
 
-La base SQLite `techwatch.db` est créée à la racine du projet à l'initialisation.
-Les rapports PDF sont enregistrés dans `backend/reports/generated/`.
+SQLite est stockée dans `techwatch.db` à la racine du dépôt. Le chemin ChromaDB
+par défaut est `data/chroma_db` (résolu depuis la racine). Les rapports PDF
+sont générés dans `backend/reports/generated/`.
 
-## Lancement de l'API
+## Lancement local
 
-Depuis la racine du dépôt, avec l'environnement virtuel activé et `.env`
-configuré :
+Lancez l'API depuis la racine du dépôt :
 
 ```powershell
-python -m uvicorn backend.main:app --reload
+.\.venv-1\Scripts\python.exe -m uvicorn backend.main:app --reload --host 127.0.0.1 --port 8000
 ```
 
-Le scheduler démarre avec l'application si des flux sont configurés et s'arrête
-à la fermeture de l'application.
+La documentation interactive FastAPI est disponible à
+`http://127.0.0.1:8000/docs`. Le scheduler RSS démarre avec le `lifespan` si
+des flux sont configurés et s'arrête à la fermeture de l'application.
 
-## Endpoints disponibles
+Dans un second terminal, lancez Streamlit :
 
-| Méthode et chemin | Fonction |
+```powershell
+.\.venv-1\Scripts\python.exe -m streamlit run frontend/app.py --server.address 127.0.0.1 --server.port 8502
+```
+
+L'interface est alors accessible à `http://127.0.0.1:8502`. Les endpoints
+coûteux d'analyse, de recherche, de chat et de traitement IA sont restreints
+aux clients locaux directs. Cette protection ne remplace pas une authentification
+pour un déploiement réseau ou derrière un proxy; ne publiez pas l'application
+telle quelle sur Internet.
+
+## Endpoints de l'application FastAPI principale
+
+| Méthode et chemin | Fonctionnement |
 |---|---|
-| `GET /health` | Vérifie que l'API répond; retourne `{"status": "ok"}`. |
-| `POST /api/ingest` | Reçoit un objet JSON avec `feed_urls`, collecte les flux et enregistre les nouveaux articles. Au moins une URL HTTP(S) est requise. Retourne `collected_count` et `stored_count`. |
-| `GET /api/articles` | Retourne les articles stockés avec leurs champs `id`, `title`, `link`, `source`, `published` et `content`. |
+| `GET /health` | Vérifie que la route santé répond; retourne `{"status": "ok"}` sans tester les services externes. |
+| `POST /api/ingest` | Corps JSON `{"feed_urls": ["https://…"]}`. Collecte uniquement des flux configurés et retourne `collected_count` et `stored_count`. |
+| `GET /api/articles` | Retourne les articles SQLite (`id`, `title`, `link`, `source`, `published`, `content`). |
+| `GET /api/ai/status` | Vérifie que la route de statut répond; ne garantit pas la disponibilité de Gemini. |
+| `POST /api/ai/analyze` | Corps JSON `title` et `content`; retourne résumé, catégorie, mots-clés et scores. |
+| `POST /api/ai/search` | Corps JSON `query` et `limit` facultatif; retourne les articles les plus proches dans l'index vectoriel. |
+| `POST /api/ai/chat` | Corps JSON `question` et `limit` facultatif; retourne une réponse RAG et ses sources. |
+| `GET /api/ai/stats` | Retourne les statistiques et articles indexés dans ChromaDB. |
+| `POST /api/ai/process` | Paramètre de requête `limit` facultatif; analyse et indexe jusqu'à `AI_ANALYSIS_LIMIT` articles. |
+| `GET /api/ai/catalog` | Retourne les articles SQLite et leurs états d'analyse et d'indexation. |
+
+Les champs requis et limites de validation sont visibles dans la documentation
+interactive `/docs`. Les routes `/analyze`, `/search`, `/chat` et `/process`
+nécessitent un accès local direct. Il n'existe pas d'endpoint de génération PDF
+ou d'envoi d'e-mail dans l'application principale.
+
+## Analyse IA et RAG
+
+`ArticleAnalyzer` utilise Gemini pour produire un résumé, une catégorie, des
+mots-clés et un score de pertinence. Le pipeline persiste les analyses dans
+SQLite, puis indexe les articles dans la collection ChromaDB
+`techwatch_articles_v1`. La recherche sémantique utilise les embeddings
+configurés; le chat récupère des articles pertinents avant de demander à Gemini
+une réponse fondée sur ces sources.
+
+Le frontend fournit un assistant, une recherche sémantique, une analyse
+d'article, un tableau de bord et un catalogue RSS. Les appels réels à Gemini
+nécessitent une configuration valide et peuvent utiliser des quotas ou
+entraîner des coûts. Les tests ne contactent pas Gemini.
 
 ## Rapports PDF et e-mails
 
-Le module PDF récupère les articles de SQLite et écrit des rapports distincts
-dans `backend/reports/generated/`. Le module `email_sender` peut générer un
-rapport et l'envoyer en pièce jointe lorsque `send_report_email()` est appelé.
-Ces fonctions ne sont pas exposées par les endpoints listés ci-dessus; l'envoi
-n'est pas automatisé par le scheduler.
+`generate_pdf_report()` crée un nouveau fichier PDF dans
+`backend/reports/generated/` sans remplacer les rapports existants. Le rapport
+reprend les articles du catalogue SQLite, leurs métadonnées et leur résumé
+lorsqu'il existe; sinon, il utilise le contenu RSS.
+
+`send_report_email()` génère un rapport et l'envoie comme pièce jointe avec un
+message texte via SMTP/STARTTLS. Il requiert les paramètres SMTP de `.env`,
+utilise un délai d'attente et n'est appelé automatiquement ni par une route
+API ni par APScheduler. Les tests SMTP sont simulés; aucun e-mail réel n'est
+envoyé par les tests.
 
 ## Tests
 
-Depuis la racine du dépôt, exécutez :
+Depuis la racine du dépôt, exécutez la suite avec l'interpréteur de
+l'environnement du projet :
 
 ```powershell
-python -m pytest -q
+.\.venv-1\Scripts\python.exe -m pytest -q
 ```
 
-Les tests simulent les flux RSS et SMTP et utilisent une base SQLite temporaire;
-ils ne nécessitent pas de collecte réelle ni d'envoi d'e-mail.
+Les tests couvrent notamment les routes FastAPI, le scheduler, la collecte RSS,
+SQLite, le pipeline IA/RAG, les rapports PDF et l'envoi SMTP simulé. Ils
+utilisent des mocks et des ressources temporaires; ils ne lancent pas de
+collecte RSS réelle, d'appel Gemini ou d'envoi d'e-mail. Dernière validation
+complète consignée : **131 tests réussis, 0 échoué, 0 ignoré**; un avertissement
+de dépréciation provenait de ChromaDB.
