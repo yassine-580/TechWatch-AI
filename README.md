@@ -1,218 +1,808 @@
-# TechWatch AI
+﻿# TechWatch AI
+
+![Python](https://img.shields.io/badge/Python-3.11-blue)
+![FastAPI](https://img.shields.io/badge/FastAPI-REST-009688)
+![Streamlit](https://img.shields.io/badge/Streamlit-Dashboard-FF4B4B)
+![Gemini](https://img.shields.io/badge/Google-Gemini-4285F4)
+![ChromaDB](https://img.shields.io/badge/ChromaDB-Vector%20Database-purple)
+![Docker](https://img.shields.io/badge/Docker-Compose-2496ED)
+![Tests](https://img.shields.io/badge/Tests-281%20passed-brightgreen)
 
 ## Présentation
 
-TechWatch AI est une plateforme locale de veille technologique. Elle collecte
-des articles RSS, les conserve dans SQLite, peut les analyser avec Google
-Gemini, les indexer dans ChromaDB pour la recherche sémantique et le RAG, et
-les présenter dans une interface Streamlit. Des services distincts génèrent
-des rapports PDF et peuvent les envoyer par e-mail.
+TechWatch AI est une plateforme intelligente de veille
+technologique permettant de collecter, analyser, organiser
+et exploiter des articles provenant de flux RSS.
 
-Les modules IA, RAG et Streamlit sont implémentés. Les tests automatisés
-simulent les appels aux services externes; ils ne constituent pas une
-validation en direct des identifiants, quotas ou disponibilités de Gemini et
-SMTP.
+Le projet utilise Google Gemini pour enrichir les articles
+avec des résumés, des catégories, des mots-clés et des scores
+de pertinence.
 
-## Architecture et flux de données
+Les articles sont conservés dans SQLite et indexés
+dans ChromaDB afin de proposer une recherche sémantique
+et un assistant intelligent fondé sur le RAG
+(Retrieval-Augmented Generation).
 
-1. APScheduler déclenche périodiquement la collecte des flux configurés.
-   FastAPI démarre et arrête le planificateur avec son cycle de vie.
-2. Le collecteur RSS extrait les articles et l'ingestion les enregistre dans
-   `techwatch.db`. Le lien est unique; une collecte ne remplace pas les
-   articles déjà stockés.
-3. Le pipeline d'analyse appelle Gemini pour produire un résumé, une catégorie,
-   des mots-clés et un score, puis conserve l'analyse dans SQLite et indexe
-   l'article dans ChromaDB avec ses embeddings.
-4. Les fonctions de recherche et de chat récupèrent du contexte dans ChromaDB;
-   le RAG transmet ce contexte à Gemini pour composer une réponse avec ses
-   sources.
-5. Streamlit appelle les endpoints FastAPI pour le tableau de bord, le
-   catalogue, l'analyse, la recherche sémantique et le chat.
-6. Le générateur PDF lit le catalogue SQLite. Le service e-mail peut joindre
-   un rapport PDF et l'envoyer via SMTP.
+Une interface Streamlit permet de consulter les résultats,
+d'interroger les connaissances collectées et de superviser
+la consommation des ressources Gemini.
 
-Le scheduler automatise **la collecte RSS uniquement**. Le pipeline IA est
-déclenché par l'endpoint `/api/ai/process` ou par le service
-`run_automatic_analysis()` appelé explicitement; il n'est pas planifié par
-APScheduler. La génération PDF et l'envoi d'e-mail ne sont pas des tâches
-planifiées ni des endpoints HTTP.
+Le projet comprend également des services de préparation
+de bulletins technologiques, de génération PDF et d'envoi SMTP.
 
-## Technologies
+## Membres du projet
 
-- Python (environnement validé : Python 3.14.3)
-- FastAPI, Pydantic et Uvicorn
-- `python-dotenv` pour charger la configuration locale
-- Feedparser pour la lecture RSS
-- SQLAlchemy et SQLite pour les articles et analyses
-- APScheduler pour la collecte périodique
-- Google Gen AI pour l'analyse, les embeddings et les réponses RAG
-- ChromaDB pour l'index vectoriel; LangChain Core pour les prompts
-- Streamlit, Requests et Pandas pour l'interface
-- ReportLab pour les rapports PDF; `smtplib` et `email.message` pour SMTP
-- pytest pour les tests
+| Membre | Responsabilités principales |
+|---|---|
+| Yassine Benkassou | IA, RAG, interface, protection Gemini et Docker |
+| Aymen Abouzya | Collecte RSS, SQLite initiale, automatisation et reporting |
 
-Les dépendances Python sont épinglées dans [requirements.txt](requirements.txt).
+L'architecture, l'intégration, les tests, la documentation
+et la validation finale constituent des responsabilités
+collaboratives.
+
+Voir [Contributions et organisation du travail](docs/contributions.md).
+
+## Fonctionnalités
+
+### Collecte et stockage
+
+- Collecte d'articles depuis des flux RSS.
+- Configuration des sources autorisées.
+- Déduplication des articles par lien.
+- Persistance des données avec SQLite.
+- Planification périodique avec APScheduler.
+
+### Intelligence artificielle
+
+- Résumé automatique en français.
+- Classification thématique.
+- Extraction des mots-clés.
+- Score de pertinence sur 100.
+- Analyse et indexation des articles RSS.
+- Réutilisation des analyses existantes.
+
+### Recherche et RAG
+
+- Génération des embeddings avec Gemini.
+- Stockage vectoriel persistant avec ChromaDB.
+- Recherche sémantique par distance cosinus.
+- Assistant intelligent contextualisé.
+- Présentation des sources documentaires.
+- Construction des prompts avec LangChain Core.
+
+### Interface utilisateur
+
+- Tableau de bord dynamique.
+- Catalogue RSS enrichi.
+- Recherche et filtres.
+- Analyse manuelle des articles.
+- Assistant RAG.
+- Recherche sémantique.
+- Supervision des budgets Gemini.
+
+### Robustesse
+
+- Validation des requêtes.
+- Restriction des opérations IA aux clients locaux directs.
+- Budget journalier persistant.
+- Réservations atomiques des appels Gemini.
+- Cooldown persistant après limitation du fournisseur.
+- Gestion des erreurs HTTP.
+- Reprise de l'indexation des articles.
+
+### Reporting
+
+- Sélection des articles pertinents.
+- Période glissante configurable.
+- Limitation du bulletin à dix articles.
+- Historique des articles envoyés.
+- Services de génération PDF et d'envoi SMTP.
+
+Le raccordement du bulletin hebdomadaire filtré
+et de l'analyse automatique au scheduler reste
+à finaliser dans la version de référence.
+
+### Déploiement
+
+- Dockerfile.
+- Docker Compose.
+- Services backend et frontend distincts.
+- Contrôle de santé du backend.
+- Volumes persistants SQLite et ChromaDB.
+- Volume destiné aux rapports PDF.
+
+## Architecture générale
+
+```mermaid
+flowchart TD
+    RSS[Sources RSS]
+    SCHED[APScheduler]
+    COL[Collecte RSS]
+    SQL[(SQLite)]
+    PIPE[Pipeline IA]
+    QUOTA[Protection Gemini]
+    GEM[Google Gemini]
+    CHR[(ChromaDB)]
+    RAG[Moteur RAG]
+    API[FastAPI]
+    UI[Streamlit]
+    REPORT[Preparation du bulletin]
+    PDF[Generation PDF]
+    SMTP[Envoi SMTP]
+
+    SCHED --> COL
+    RSS --> COL
+    COL --> SQL
+
+    UI --> API
+    API --> COL
+    API --> PIPE
+    API --> SQL
+    API --> CHR
+    API --> RAG
+    API --> QUOTA
+
+    SQL --> PIPE
+    PIPE --> QUOTA
+    QUOTA --> GEM
+    PIPE --> SQL
+    PIPE --> CHR
+
+    RAG --> CHR
+    RAG --> QUOTA
+
+    SQL --> REPORT
+    REPORT -. Integration cible .-> PDF
+    PDF -. Workflow hebdomadaire cible .-> SMTP
+```
+
+Le scheduler automatise actuellement la collecte RSS.
+
+Le pipeline IA peut être déclenché depuis l'API
+ou par un appel explicite au service
+run_automatic_analysis().
+
+La planification automatique de l'analyse IA
+et du bulletin hebdomadaire reste à intégrer.
+
+Voir [Architecture technique](docs/architecture.md)
+et [Diagrammes UML](docs/uml.md).
+
+## Technologies utilisées
+
+| Domaine | Technologie |
+|---|---|
+| Langage | Python |
+| Backend | FastAPI, Uvicorn |
+| Validation | Pydantic |
+| Frontend | Streamlit |
+| Intelligence artificielle | Google Gemini |
+| Embeddings | gemini-embedding-001 |
+| RAG | LangChain Core |
+| Base relationnelle | SQLite, SQLAlchemy |
+| Base vectorielle | ChromaDB |
+| Collecte | Feedparser |
+| Planification | APScheduler |
+| Rapports | ReportLab |
+| Messagerie | SMTP |
+| Configuration | python-dotenv |
+| Tests | pytest |
+| Déploiement | Docker Compose |
+| Versionnement | Git et GitHub |
+
+Les dépendances Python sont épinglées
+dans [requirements.txt](requirements.txt).
 
 ## Organisation du dépôt
 
 ```text
 TechWatch-AI/
-├── backend/
-│   ├── ai/                 # Gemini, analyse, embeddings
-│   ├── api/                # Routes RSS/articles et routes IA
-│   ├── automation/         # Scheduler RSS
-│   ├── collection/         # Collecteur RSS et ingestion
-│   ├── database/           # SQLite, analyses et catalogue
-│   ├── integration/        # Pipeline d'analyse et orchestration
-│   ├── rag/                # ChromaDB, recherche et RAG
-│   ├── reports/            # Génération PDF et envoi e-mail
-│   ├── demo_api.py         # Application de démonstration distincte
-│   └── main.py             # Application FastAPI principale
-├── frontend/               # Application Streamlit et ses vues
-├── tests/                  # Tests automatisés
-├── .streamlit/             # Configuration de présentation Streamlit
-├── .env.example            # Modèle des variables d'environnement
-├── requirements.txt
-└── README.md
+|
++-- backend/
+|   +-- ai/
+|   +-- api/
+|   +-- automation/
+|   +-- collection/
+|   +-- database/
+|   +-- integration/
+|   +-- rag/
+|   +-- reports/
+|   +-- main.py
+|   +-- demo_api.py
+|
++-- frontend/
+|   +-- app.py
+|   +-- api_client.py
+|   +-- catalog.py
+|   +-- dashboard.py
+|   +-- quota_dashboard.py
+|
++-- tests/
++-- docs/
+|   +-- architecture.md
+|   +-- ai_pipeline.md
+|   +-- rag.md
+|   +-- quota_management.md
+|   +-- api_reference.md
+|   +-- docker_deployment.md
+|   +-- testing.md
+|   +-- uml.md
+|   +-- contributions.md
+|
++-- .streamlit/
++-- .dockerignore
++-- .env.example
++-- .gitignore
++-- Dockerfile
++-- compose.yaml
++-- requirements.txt
++-- README.md
 ```
 
-Les données locales incluent `techwatch.db`, le répertoire ChromaDB configuré
-et les PDF générés. `backend.demo_api` est une application distincte; les
-commandes et endpoints ci-dessous concernent `backend.main:app`.
+## Prérequis
+
+- Git.
+- Python 3.11 pour reproduire l'environnement validé.
+- Docker et Docker Compose pour le déploiement conteneurisé.
+- Une connexion Internet.
+- Une clé API Google Gemini valide.
+- Des paramètres SMTP pour les fonctionnalités d'envoi.
+
+Python 3.11.9 a été utilisé lors de la validation
+locale de la version de référence.
+
+Une validation antérieure du projet utilisait
+également Python 3.14.3.
 
 ## Installation
 
-Depuis PowerShell, à la racine du dépôt, créez l'environnement dédié et
-installez les dépendances :
+### 1. Cloner le dépôt
 
 ```powershell
-python -m venv .venv-1
-.\.venv-1\Scripts\python.exe -m pip install -r requirements.txt
+git clone https://github.com/yassine-580/TechWatch-AI.git
+cd TechWatch-AI
 ```
 
-Python 3.14.3 est la version utilisée pour la validation du projet. Si vous
-utilisez une autre version, vérifiez la compatibilité des dépendances épinglées.
-
-## Configuration
-
-Créez le fichier local `.env` à partir du modèle :
+Pour reproduire précisément la version fonctionnelle
+Docker validée, utiliser le commit de référence :
 
 ```powershell
-Copy-Item .env.example .env
+git fetch origin
+git switch -c reproduction-docker ee08862
 ```
 
-Renseignez dans `.env` les valeurs nécessaires à votre installation. Le
-fichier `.env` est ignoré par Git : ne publiez ni ne partagez ses secrets.
-L'application charge `.env`, pas `.env.example`.
+Cette commande est destinée à une nouvelle installation.
 
-| Variable | Utilisation |
+### 2. Configuration
+
+Créer le fichier .env si nécessaire :
+
+```powershell
+if (-not (Test-Path .env)) {
+    Copy-Item .env.example .env
+}
+```
+
+Ouvrir la configuration :
+
+```powershell
+notepad .env
+```
+
+Renseigner les paramètres nécessaires.
+
+Ne jamais partager le fichier .env ni publier
+les clés API ou les identifiants SMTP.
+
+## Variables d'environnement
+
+### Intelligence artificielle
+
+| Variable | Valeur de référence |
 |---|---|
-| `RSS_FEED_URLS` | URL des flux RSS autorisés, séparées par des virgules. Aucun flux n'est configuré par défaut dans le modèle. |
-| `RSS_COLLECTION_INTERVAL_MINUTES` | Intervalle positif de collecte; valeur du modèle : `60` minutes. |
-| `GEMINI_API_KEY` | Clé d'accès à Google Gemini; ne jamais la partager ni la committer. |
-| `GEMINI_MODEL` | Modèle Gemini utilisé pour l'analyse et la génération de texte. |
-| `GEMINI_EMBEDDING_MODEL` | Modèle Gemini utilisé pour créer les embeddings. |
-| `CHROMA_DB_PATH` | Répertoire de persistance ChromaDB; un chemin relatif est résolu depuis la racine du dépôt. |
-| `TECHWATCH_API_URL` | URL de base de l'API IA utilisée par Streamlit; valeur du modèle : `http://127.0.0.1:8000/api/ai`. |
-| `AI_ANALYSIS_LIMIT` | Nombre maximal d'articles traités par l'endpoint `/api/ai/process`; valeur du modèle : `3`. |
-| `SMTP_HOST` | Hôte du serveur SMTP. |
-| `SMTP_PORT` | Port SMTP; valeur du modèle : `587`. |
-| `SMTP_SENDER` | Adresse e-mail de l'expéditeur. |
-| `SMTP_PASSWORD` | Mot de passe SMTP; ne jamais le partager ni le committer. |
-| `SMTP_RECIPIENT` | Adresse e-mail destinataire du rapport. |
+| GEMINI_API_KEY | Clé confidentielle |
+| GEMINI_MODEL | gemini-3.5-flash-lite |
+| GEMINI_EMBEDDING_MODEL | gemini-embedding-001 |
+| AI_ANALYSIS_LIMIT | 3 |
 
-Si `RSS_FEED_URLS` est absent ou vide, FastAPI peut démarrer, mais le scheduler
-ne planifie pas de collecte. Le premier déclenchement périodique intervient
-après l'intervalle configuré. L'endpoint `/api/ingest` n'accepte que des URL
-présentes dans la configuration RSS.
+Les modèles sont configurables.
 
-SQLite est stockée dans `techwatch.db` à la racine du dépôt. Le chemin ChromaDB
-par défaut est `data/chroma_db` (résolu depuis la racine). Les rapports PDF
-sont générés dans `backend/reports/generated/`.
+Leur disponibilité dépend du fournisseur
+et du compte Gemini utilisé.
 
-## Lancement local
+### Stockage et API
 
-Lancez l'API depuis la racine du dépôt :
-
-```powershell
-.\.venv-1\Scripts\python.exe -m uvicorn backend.main:app --reload --host 127.0.0.1 --port 8000
-```
-
-La documentation interactive FastAPI est disponible à
-`http://127.0.0.1:8000/docs`. Le scheduler RSS démarre avec le `lifespan` si
-des flux sont configurés et s'arrête à la fermeture de l'application.
-
-Dans un second terminal, lancez Streamlit :
-
-```powershell
-.\.venv-1\Scripts\python.exe -m streamlit run frontend/app.py --server.address 127.0.0.1 --server.port 8502
-```
-
-L'interface est alors accessible à `http://127.0.0.1:8502`. Les endpoints
-coûteux d'analyse, de recherche, de chat et de traitement IA sont restreints
-aux clients locaux directs. Cette protection ne remplace pas une authentification
-pour un déploiement réseau ou derrière un proxy; ne publiez pas l'application
-telle quelle sur Internet.
-
-## Endpoints de l'application FastAPI principale
-
-| Méthode et chemin | Fonctionnement |
+| Variable | Valeur par défaut |
 |---|---|
-| `GET /health` | Vérifie que la route santé répond; retourne `{"status": "ok"}` sans tester les services externes. |
-| `POST /api/ingest` | Corps JSON `{"feed_urls": ["https://…"]}`. Collecte uniquement des flux configurés et retourne `collected_count` et `stored_count`. |
-| `GET /api/articles` | Retourne les articles SQLite (`id`, `title`, `link`, `source`, `published`, `content`). |
-| `GET /api/ai/status` | Vérifie que la route de statut répond; ne garantit pas la disponibilité de Gemini. |
-| `POST /api/ai/analyze` | Corps JSON `title` et `content`; retourne résumé, catégorie, mots-clés et scores. |
-| `POST /api/ai/search` | Corps JSON `query` et `limit` facultatif; retourne les articles les plus proches dans l'index vectoriel. |
-| `POST /api/ai/chat` | Corps JSON `question` et `limit` facultatif; retourne une réponse RAG et ses sources. |
-| `GET /api/ai/stats` | Retourne les statistiques et articles indexés dans ChromaDB. |
-| `POST /api/ai/process` | Paramètre de requête `limit` facultatif; analyse et indexe jusqu'à `AI_ANALYSIS_LIMIT` articles. |
-| `GET /api/ai/catalog` | Retourne les articles SQLite et leurs états d'analyse et d'indexation. |
+| SQLITE_DB_PATH | techwatch.db à la racine |
+| CHROMA_DB_PATH | data/chroma_db |
+| TECHWATCH_API_URL | http://127.0.0.1:8000/api/ai |
 
-Les champs requis et limites de validation sont visibles dans la documentation
-interactive `/docs`. Les routes `/analyze`, `/search`, `/chat` et `/process`
-nécessitent un accès local direct. Il n'existe pas d'endpoint de génération PDF
-ou d'envoi d'e-mail dans l'application principale.
+Les chemins SQLite et ChromaDB sont adaptés
+automatiquement par Docker Compose pour utiliser
+les volumes persistants.
 
-## Analyse IA et RAG
+### Collecte RSS
 
-`ArticleAnalyzer` utilise Gemini pour produire un résumé, une catégorie, des
-mots-clés et un score de pertinence. Le pipeline persiste les analyses dans
-SQLite, puis indexe les articles dans la collection ChromaDB
-`techwatch_articles_v1`. La recherche sémantique utilise les embeddings
-configurés; le chat récupère des articles pertinents avant de demander à Gemini
-une réponse fondée sur ces sources.
-
-Le frontend fournit un assistant, une recherche sémantique, une analyse
-d'article, un tableau de bord et un catalogue RSS. Les appels réels à Gemini
-nécessitent une configuration valide et peuvent utiliser des quotas ou
-entraîner des coûts. Les tests ne contactent pas Gemini.
-
-## Rapports PDF et e-mails
-
-`generate_pdf_report()` crée un nouveau fichier PDF dans
-`backend/reports/generated/` sans remplacer les rapports existants. Le rapport
-reprend les articles du catalogue SQLite, leurs métadonnées et leur résumé
-lorsqu'il existe; sinon, il utilise le contenu RSS.
-
-`send_report_email()` génère un rapport et l'envoie comme pièce jointe avec un
-message texte via SMTP/STARTTLS. Il requiert les paramètres SMTP de `.env`,
-utilise un délai d'attente et n'est appelé automatiquement ni par une route
-API ni par APScheduler. Les tests SMTP sont simulés; aucun e-mail réel n'est
-envoyé par les tests.
-
-## Tests
-
-Depuis la racine du dépôt, exécutez la suite avec l'interpréteur de
-l'environnement du projet :
-
-```powershell
-.\.venv-1\Scripts\python.exe -m pytest -q
+```dotenv
+RSS_FEED_URLS=https://techcrunch.com/feed/,https://www.wired.com/feed/rss,https://www.theverge.com/rss/index.xml
+RSS_COLLECTION_INTERVAL_MINUTES=60
 ```
 
-Les tests couvrent notamment les routes FastAPI, le scheduler, la collecte RSS,
-SQLite, le pipeline IA/RAG, les rapports PDF et l'envoi SMTP simulé. Ils
-utilisent des mocks et des ressources temporaires; ils ne lancent pas de
-collecte RSS réelle, d'appel Gemini ou d'envoi d'e-mail. Dernière validation
-complète consignée : **131 tests réussis, 0 échoué, 0 ignoré**; un avertissement
-de dépréciation provenait de ChromaDB.
+Ces URL constituent un exemple de configuration.
+
+Sans flux RSS configuré, le scheduler
+ne planifie pas de collecte.
+
+Les demandes manuelles d'ingestion doivent
+également utiliser les flux autorisés.
+
+### Protection Gemini
+
+| Variable | Valeur par défaut |
+|---|---:|
+| GEMINI_DAILY_GENERATION_BUDGET | 100 |
+| GEMINI_DAILY_EMBEDDING_BUDGET | 100 |
+| GEMINI_QUOTA_COOLDOWN_MINUTES | 60 |
+
+Ces budgets sont des limites locales
+et non les quotas officiels Google Gemini.
+
+Les compteurs utilisent la journée UTC.
+
+### Bulletin hebdomadaire
+
+| Variable | Valeur par défaut |
+|---|---|
+| REPORT_MIN_SCORE | 60 |
+| REPORT_MAX_ARTICLES | 10 |
+| REPORT_LOOKBACK_DAYS | 7 |
+| REPORT_EXCLUDE_SENT | true |
+
+### SMTP
+
+| Variable | Description |
+|---|---|
+| SMTP_HOST | Serveur SMTP |
+| SMTP_PORT | Port SMTP, 587 par défaut |
+| SMTP_SENDER | Adresse expéditrice |
+| SMTP_PASSWORD | Mot de passe confidentiel |
+| SMTP_RECIPIENT | Adresse destinataire |
+
+Les paramètres SMTP ne sont nécessaires
+que pour les fonctionnalités d'envoi.
+
+Voir [.env.example](.env.example).
+
+## Démarrage avec Docker Compose
+
+Cette méthode est recommandée pour reproduire
+le déploiement conteneurisé validé.
+
+### 1. Vérifier Docker
+
+```powershell
+docker version
+docker compose version
+```
+
+### 2. Construire et démarrer
+
+```powershell
+docker compose config --quiet
+docker compose up -d --build
+```
+
+### 3. Vérifier les services
+
+```powershell
+docker compose ps
+```
+
+Le backend doit devenir healthy.
+
+Le frontend doit être en cours d'exécution.
+
+### 4. Ouvrir l'application
+
+http://127.0.0.1:8501
+
+Sous PowerShell :
+
+```powershell
+Start-Process "http://127.0.0.1:8501"
+```
+
+### 5. Vérifier le backend
+
+```powershell
+docker compose exec -T frontend python -c "import requests; r=requests.get('http://127.0.0.1:8000/health',timeout=10); r.raise_for_status(); print(r.json())"
+```
+
+### 6. Arrêter les services
+
+```powershell
+docker compose down
+```
+
+Les volumes persistants sont conservés.
+
+Ne pas utiliser docker compose down -v
+pour un arrêt ou un redémarrage normal,
+car cette option supprime les volumes du projet.
+
+### Architecture Docker
+
+```mermaid
+flowchart TD
+    U[Navigateur local]
+
+    subgraph DC[Docker Compose]
+        subgraph NET[Espace reseau partage]
+            F[Streamlit]
+            B[FastAPI et APScheduler]
+            F -->|127.0.0.1:8000| B
+        end
+
+        D[(techwatch_data)]
+        R[(techwatch_reports)]
+
+        B --> D
+        B --> R
+    end
+
+    U -->|127.0.0.1:8501| F
+```
+
+Seul le port Streamlit est publié sur l'hôte.
+
+Le backend FastAPI reste accessible dans
+l'espace réseau partagé des services.
+
+### Persistance
+
+| Donnée | Chemin Docker |
+|---|---|
+| SQLite | /app/data/techwatch.db |
+| ChromaDB | /app/data/chroma_db |
+| Rapports PDF | /app/backend/reports/generated |
+
+Les données Docker sont indépendantes
+des données locales Windows.
+
+Voir [Guide Docker Compose](docs/docker_deployment.md).
+
+## Installation et lancement sans Docker
+
+### 1. Créer un environnement virtuel
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+```
+
+### 2. Installer les dépendances
+
+```powershell
+python -m pip install -r requirements.txt
+python -m pip check
+```
+
+### 3. Démarrer FastAPI
+
+```powershell
+python -m uvicorn backend.main:app --host 127.0.0.1 --port 8000
+```
+
+Documentation interactive :
+
+http://127.0.0.1:8000/docs
+
+### 4. Démarrer Streamlit
+
+Dans un second terminal avec le même environnement :
+
+```powershell
+python -m streamlit run frontend/app.py --server.address 127.0.0.1 --server.port 8502
+```
+
+Interface locale :
+
+http://127.0.0.1:8502
+
+Le port 8502 permet de distinguer cette installation
+de la configuration Docker utilisant le port 8501.
+
+## API REST
+
+| Méthode | Endpoint | Fonctionnalité |
+|---|---|---|
+| GET | /health | État du backend |
+| POST | /api/ingest | Collecte RSS |
+| GET | /api/articles | Articles SQLite |
+| GET | /api/ai/status | État du service IA |
+| POST | /api/ai/analyze | Analyse manuelle |
+| POST | /api/ai/search | Recherche sémantique |
+| POST | /api/ai/chat | Assistant RAG |
+| GET | /api/ai/stats | Statistiques vectorielles |
+| POST | /api/ai/process | Pipeline IA |
+| GET | /api/ai/catalog | Catalogue RSS enrichi |
+| GET | /api/ai/quota | Budgets et blocages Gemini |
+
+Les opérations IA coûteuses sont réservées
+aux clients locaux directs.
+
+Les routes de santé ne garantissent pas
+la disponibilité des services externes.
+
+Voir [Référence API REST](docs/api_reference.md).
+
+## Pipeline intelligent
+
+Le pipeline traite les articles RSS
+selon les étapes suivantes :
+
+1. Lecture des articles dans SQLite.
+2. Vérification des données disponibles.
+3. Recherche d'une analyse existante.
+4. Résumé automatique avec Gemini.
+5. Classification thématique.
+6. Extraction des mots-clés.
+7. Calcul du score de pertinence.
+8. Sauvegarde de l'analyse dans SQLite.
+9. Génération de l'embedding.
+10. Indexation dans ChromaDB.
+
+Une analyse existante peut être réutilisée
+lorsque l'indexation doit être reprise.
+
+### Classification
+
+Les catégories prises en charge sont :
+
+- Intelligence artificielle.
+- Cybersecurite.
+- Cloud Computing.
+- Developpement logiciel.
+- Data Science.
+- DevOps.
+- Reseaux et IoT.
+- Autre.
+
+### Scoring
+
+| Critère | Maximum |
+|---|---:|
+| Pertinence technologique | 40 |
+| Importance | 30 |
+| Innovation | 20 |
+| Intérêt professionnel | 10 |
+| Total | 100 |
+
+Le score constitue une estimation produite
+par le modèle IA, et non une mesure objective
+de la qualité de l'information.
+
+Voir [Pipeline IA](docs/ai_pipeline.md).
+
+## Recherche sémantique et RAG
+
+Le système RAG combine :
+
+1. Vectorisation de la question.
+2. Recherche des articles dans ChromaDB.
+3. Récupération du contexte documentaire.
+4. Construction du prompt avec LangChain Core.
+5. Génération de la réponse avec Gemini.
+6. Présentation des sources.
+
+Les réponses dépendent du contenu indexé
+et peuvent nécessiter une vérification humaine.
+
+Voir [Recherche sémantique et RAG](docs/rag.md).
+
+## Protection Gemini
+
+Le projet implémente deux mécanismes complémentaires.
+
+### Budget journalier
+
+Chaque opération possède son propre compteur
+journalier persistant dans SQLite.
+
+Une réservation atomique est effectuée
+avant l'appel externe.
+
+### Cooldown
+
+Lorsqu'une limitation HTTP 429 est détectée,
+un blocage temporaire est enregistré.
+
+Les appels suivants de l'opération concernée
+sont refusés avant de contacter Gemini,
+jusqu'à expiration du blocage.
+
+### Consommation nominale
+
+| Fonctionnalité | Génération | Embeddings |
+|---|---:|---:|
+| Analyse complète et indexation | 4 | 1 |
+| Recherche sémantique | 0 | 1 |
+| RAG avec contexte | 1 | 1 |
+| Préparation du bulletin | 0 | 0 |
+
+Les nouvelles tentatives peuvent augmenter
+la consommation des compteurs locaux.
+
+Voir [Protection des quotas Gemini](docs/quota_management.md).
+
+## Bulletin hebdomadaire
+
+Le service prepare_report_data() sélectionne
+les articles pertinents à partir de SQLite.
+
+Les règles par défaut sont :
+
+- Articles publiés durant les sept derniers jours.
+- Score minimum de 60/100.
+- Maximum de dix articles.
+- Tri décroissant par score.
+- Exclusion des articles déjà envoyés.
+
+Cette préparation ne nécessite aucun appel Gemini.
+
+Les services PDF et SMTP existent dans le projet.
+
+Le workflow hebdomadaire combiné, comprenant
+la génération du bulletin filtré, l'envoi
+et la mise à jour de l'historique après envoi,
+reste à intégrer et à valider.
+
+## Tests automatisés
+
+### Sous Windows
+
+Depuis l'environnement virtuel :
+
+```powershell
+python -m pytest -q
+```
+
+### Sous Docker Linux
+
+Construire l'image :
+
+```powershell
+docker compose build backend
+```
+
+Exécuter la suite dans un conteneur temporaire
+sans monter les volumes de données :
+
+```powershell
+docker run --rm techwatch-ai:local python -m pytest -q
+```
+
+### Résultats de référence
+
+| Environnement | Réussis | Échoués |
+|---|---:|---:|
+| Windows Python 3.11.9 | 281 | 0 |
+| Docker Linux Python 3.11 | 281 | 0 |
+
+Il s'agit de la même suite de 281 tests
+exécutée sur deux plateformes.
+
+Le taux de réussite ne constitue pas
+une mesure de couverture du code.
+
+Voir [Tests et validation technique](docs/testing.md).
+
+## Validation fonctionnelle réelle
+
+Version de référence : ee08862.
+
+Date : 10 décembre 2026.
+
+| Indicateur | Résultat |
+|---|---|
+| Articles RSS collectés et conservés | 83 |
+| Liens uniques | 83 |
+| Doublons de liens | 0 |
+| Articles analysés | 1 |
+| Articles indexés | 1 |
+| Score de pertinence | 73/100 |
+| Recherche sémantique | Validée |
+| Assistant RAG | Validé avec source |
+| Générations Gemini réservées | 5 |
+| Embeddings Gemini réservés | 3 |
+| Persistance SQLite et ChromaDB | Validée |
+| Persistance des compteurs Gemini | Validée |
+| Préparation du bulletin | 1 article sélectionné |
+| Démarrage du scheduler de test | Validé |
+
+Les résultats correspondent à un scénario
+de validation réel sous Docker.
+
+Ils ne constituent pas une évaluation exhaustive
+de la qualité du RAG ou des performances.
+
+## Documentation technique
+
+| Document | Contenu |
+|---|---|
+| [Architecture](docs/architecture.md) | Organisation générale et composants |
+| [Pipeline IA](docs/ai_pipeline.md) | Analyse, scoring et persistance |
+| [RAG](docs/rag.md) | Embeddings et recherche sémantique |
+| [Protection Gemini](docs/quota_management.md) | Budgets, cooldown et robustesse |
+| [API REST](docs/api_reference.md) | Endpoints et réponses HTTP |
+| [Docker Compose](docs/docker_deployment.md) | Installation et déploiement |
+| [Tests](docs/testing.md) | Stratégie et résultats de validation |
+| [Diagrammes UML](docs/uml.md) | Modélisation du système |
+| [Contributions](docs/contributions.md) | Répartition du travail |
+
+## Sécurité
+
+Le projet est destiné à une utilisation locale.
+
+Les principales protections comprennent :
+
+- Secrets exclus du dépôt Git.
+- Secrets exclus du contexte Docker.
+- Restriction des opérations IA.
+- Validation des flux RSS autorisés.
+- Budgets Gemini persistants.
+- Blocage temporaire après limitation.
+- Publication locale du port Streamlit.
+
+Ces mécanismes ne remplacent pas
+une authentification complète.
+
+Le déploiement actuel ne doit pas être exposé
+directement sur Internet sans adaptation.
+
+## État du projet
+
+### Fonctionnalités validées
+
+- Collecte RSS et déduplication.
+- Persistance SQLite.
+- Analyse intelligente.
+- Embeddings et ChromaDB.
+- Recherche sémantique.
+- Assistant RAG.
+- API FastAPI.
+- Interface Streamlit.
+- Protection des quotas.
+- Préparation du bulletin.
+- Docker Compose.
+- Persistance après recréation des conteneurs.
+
+### Intégrations restantes
+
+- Raccordement du pipeline automatique au scheduler.
+- Intégration finale du bulletin hebdomadaire.
+- Validation PDF et SMTP de bout en bout.
+- Validation de l'historique après envoi.
+- Évaluation RAG avec plusieurs articles.
+- Validation de la version combinée finale.
+
+## Dépôt GitHub
+
+https://github.com/yassine-580/TechWatch-AI
+
+## Conclusion
+
+TechWatch AI associe l'intelligence artificielle
+générative, la recherche vectorielle, l'automatisation
+et la persistance des données dans une architecture
+modulaire.
+
+Le projet vise à faciliter la veille technologique
+tout en améliorant la pertinence des informations,
+la traçabilité des sources et la maîtrise
+des ressources IA.
+
+Son architecture permet de poursuivre l'intégration,
+les tests et les améliorations dans un cadre collaboratif.
