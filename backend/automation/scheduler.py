@@ -8,7 +8,7 @@ from threading import RLock
 from typing import Dict, Optional, Tuple
 
 from apscheduler.schedulers.background import BackgroundScheduler
-from dotenv import load_dotenv
+from dotenv import dotenv_values, load_dotenv
 
 from backend.collection.ingestion_service import collect_and_store_articles
 
@@ -34,14 +34,23 @@ def get_scheduler_config() -> SchedulerConfig:
     RSS_FEED_URLS est une liste d'URL séparées par des virgules. Aucune URL
     n'est ajoutée par défaut; sans flux, le planificateur ne démarre pas.
     """
-    load_dotenv(PROJECT_ROOT / ".env")
+    dotenv_path = PROJECT_ROOT / ".env"
+    load_dotenv(dotenv_path)
+    dotenv_config = dotenv_values(dotenv_path)
 
+    feed_urls_value = os.getenv("RSS_FEED_URLS", "").strip()
+    if not feed_urls_value:
+        feed_urls_value = dotenv_config.get("RSS_FEED_URLS") or ""
     feed_urls = tuple(
         feed_url.strip()
-        for feed_url in os.getenv("RSS_FEED_URLS", "").split(",")
+        for feed_url in feed_urls_value.split(",")
         if feed_url.strip()
     )
-    interval_value = os.getenv("RSS_COLLECTION_INTERVAL_MINUTES", "60").strip()
+    interval_value = os.getenv("RSS_COLLECTION_INTERVAL_MINUTES", "").strip()
+    if not interval_value:
+        interval_value = (
+            dotenv_config.get("RSS_COLLECTION_INTERVAL_MINUTES") or "60"
+        ).strip()
 
     try:
         interval_minutes = int(interval_value)

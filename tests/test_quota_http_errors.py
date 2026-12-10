@@ -1,4 +1,4 @@
-﻿from unittest.mock import patch
+from unittest.mock import patch
 
 import pytest
 
@@ -17,7 +17,7 @@ app = FastAPI()
 
 app.include_router(router)
 
-client = TestClient(app)
+client = TestClient(app, client=("127.0.0.1", 50000))
 
 
 @pytest.mark.parametrize(

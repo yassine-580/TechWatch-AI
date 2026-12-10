@@ -1,5 +1,6 @@
 ﻿from unittest.mock import Mock
 
+from backend.rag import vector_store
 from backend.rag.vector_store import VectorStore
 
 
@@ -77,3 +78,31 @@ def test_persistence(tmp_path):
     reopened = create_store(tmp_path)
 
     assert reopened.count() == 1
+
+
+def test_relative_environment_path_is_resolved_from_project_root(
+    monkeypatch, tmp_path
+):
+    project_root = tmp_path / "project"
+    project_root.mkdir()
+    monkeypatch.setattr(vector_store, "PROJECT_ROOT", project_root)
+    monkeypatch.setenv("CHROMA_DB_PATH", "data/test_chroma")
+
+    embedding = Mock()
+    embedding.model = "test-model"
+
+    store = VectorStore(embedding_service=embedding)
+
+    assert store.path == str((project_root / "data/test_chroma").resolve())
+
+
+def test_absolute_environment_path_is_preserved(monkeypatch, tmp_path):
+    absolute_path = tmp_path / "absolute_chroma"
+    monkeypatch.setenv("CHROMA_DB_PATH", str(absolute_path))
+
+    embedding = Mock()
+    embedding.model = "test-model"
+
+    store = VectorStore(embedding_service=embedding)
+
+    assert store.path == str(absolute_path)

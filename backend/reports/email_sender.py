@@ -3,6 +3,7 @@
 import logging
 import os
 import smtplib
+import ssl
 from dataclasses import dataclass, field
 from email.message import EmailMessage
 from email.utils import parseaddr
@@ -60,7 +61,11 @@ def get_email_config() -> EmailConfig:
     missing = [
         name
         for name, value in values.items()
-        if value is None or (name != "SMTP_PASSWORD" and not value.strip()) or value == ""
+        if (
+            value is None
+            or (name != "SMTP_PASSWORD" and not value.strip())
+            or value == ""
+        )
     ]
     if missing:
         raise EmailConfigurationError(
@@ -130,7 +135,7 @@ def send_report_email() -> Path:
         logger.info("Envoi du bulletin PDF par e-mail.")
         with smtplib.SMTP(config.host, config.port, timeout=30) as smtp_server:
             smtp_server.ehlo()
-            smtp_server.starttls()
+            smtp_server.starttls(context=ssl.create_default_context())
             smtp_server.ehlo()
             smtp_server.login(config.sender, config.password)
             smtp_server.send_message(message)

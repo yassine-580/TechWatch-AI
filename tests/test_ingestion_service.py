@@ -69,7 +69,7 @@ def test_safe_source_flows_through_database_api_and_pdf(
     ]
     parsed_urls = []
 
-    def fake_parse(url):
+    def fake_parse(url, **_kwargs):
         parsed_urls.append(url)
         return SimpleNamespace(
             status=200,
@@ -79,6 +79,11 @@ def test_safe_source_flows_through_database_api_and_pdf(
         )
 
     monkeypatch.setattr(rss_collector.feedparser, "parse", fake_parse)
+    monkeypatch.setattr(
+        routes,
+        "get_scheduler_config",
+        lambda: SimpleNamespace(feed_urls=(feed_url,)),
+    )
     app = FastAPI()
     app.include_router(routes.router)
 

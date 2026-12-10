@@ -1,13 +1,16 @@
 ﻿from unittest.mock import patch
 
+import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from backend.api.ai_routes import router
+
+from backend.api import ai_routes
 
 app = FastAPI()
-app.include_router(router)
+app.include_router(ai_routes.router)
 
-client = TestClient(app)
+client = TestClient(app, client=("127.0.0.1", 50000))
+remote_client = TestClient(app, client=("192.0.2.10", 50000))
 
 
 def test_status():
@@ -159,3 +162,60 @@ def test_empty_stats():
         assert response.status_code == 200
         assert response.json()["total_articles"] == 0
         assert response.json()["total_categories"] == 0
+
+
+@pytest.mark.parametrize(
+    ("path", "payload"),
+    [
+        ("/api/ai/analyze", {"title": "Title", "content": "Content"}),
+        ("/api/ai/search", {"query": "test", "limit": 1}),
+        ("/api/ai/chat", {"question": "test", "limit": 1}),
+        ("/api/ai/process", None),
+    ],
+)
+def test_costly_routes_reject_non_loopback_clients(path, payload):
+    response = remote_client.post(path, json=payload)
+
+    assert response.status_code == 403
+
+
+def test_remote_client_is_rejected_before_gemini_analysis():
+    with patch("backend.api.ai_routes.ArticleAnalyzer") as analyzer:
+        response = remote_client.post(
+            "/api/ai/analyze",
+            json={"title": "Title", "content": "Content"},
+        )
+
+    assert response.status_code == 403
+    analyzer.assert_not_called()
+
+
+def test_costly_routes_reject_forwarded_requests():
+    response = client.post(
+        "/api/ai/chat",
+        json={"question": "test"},
+        headers={"X-Forwarded-For": "127.0.0.1"},
+    )
+
+    assert response.status_code == 403
+
+
+def test_process_limit_uses_configured_analysis_ceiling(monkeypatch):
+    monkeypatch.setattr(ai_routes, "get_auto_analysis_limit", lambda: 3)
+    with patch("backend.integration.pipeline.ArticlePipeline") as pipeline_class:
+        pipeline_class.return_value.run.return_value = {"processed": 3}
+
+        response = client.post("/api/ai/process")
+
+    assert response.status_code == 200
+    assert response.json() == {"processed": 3}
+    pipeline_class.return_value.run.assert_called_once_with(limit=3)
+
+
+def test_process_rejects_limit_above_configured_analysis_ceiling(monkeypatch):
+    monkeypatch.setattr(ai_routes, "get_auto_analysis_limit", lambda: 3)
+    with patch("backend.integration.pipeline.ArticlePipeline") as pipeline_class:
+        response = client.post("/api/ai/process?limit=4")
+
+    assert response.status_code == 400
+    pipeline_class.assert_not_called()

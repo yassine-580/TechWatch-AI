@@ -1,6 +1,8 @@
+import ipaddress
 import logging
+from typing import Optional
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 
 from backend.ai.analyzer import ArticleAnalyzer
@@ -9,8 +11,9 @@ from backend.ai.exceptions import (
     GeminiBudgetExceeded,
     GeminiQuotaExceeded
 )
-from backend.rag.vector_store import VectorStore
+from backend.integration.automatic_analysis import get_auto_analysis_limit
 from backend.rag.rag_engine import RAGEngine
+from backend.rag.vector_store import VectorStore
 
 
 logger = logging.getLogger(__name__)
@@ -19,6 +22,39 @@ router = APIRouter(
     prefix="/api/ai",
     tags=["Intelligence artificielle"]
 )
+
+
+def require_local_ai_client(request: Request) -> None:
+    """Réserve les opérations IA coûteuses aux clients directs locaux."""
+    if any(
+        header in request.headers
+        for header in ("forwarded", "x-forwarded-for", "x-real-ip")
+    ):
+        raise HTTPException(
+            status_code=403,
+            detail="Les opérations IA sont réservées à l'accès local direct.",
+        )
+
+    client = request.client
+    if client is None:
+        raise HTTPException(
+            status_code=403,
+            detail="Les opérations IA sont réservées à l'accès local direct.",
+        )
+
+    try:
+        client_ip = ipaddress.ip_address(client.host)
+    except ValueError:
+        raise HTTPException(
+            status_code=403,
+            detail="Les opérations IA sont réservées à l'accès local direct.",
+        ) from None
+
+    if not client_ip.is_loopback:
+        raise HTTPException(
+            status_code=403,
+            detail="Les opérations IA sont réservées à l'accès local direct.",
+        )
 
 
 class ArticleRequest(BaseModel):
@@ -48,7 +84,10 @@ def status():
     }
 
 
-@router.post("/analyze")
+@router.post(
+    "/analyze",
+    dependencies=[Depends(require_local_ai_client)],
+)
 def analyze_article(request: ArticleRequest):
 
     if not request.title.strip() or not request.content.strip():
@@ -90,7 +129,10 @@ def analyze_article(request: ArticleRequest):
         raise HTTPException(503, "Service IA indisponible.")
 
 
-@router.post("/search")
+@router.post(
+    "/search",
+    dependencies=[Depends(require_local_ai_client)],
+)
 def search_articles(request: SearchRequest):
 
     if not request.query.strip():
@@ -138,7 +180,10 @@ def search_articles(request: SearchRequest):
         raise HTTPException(503, "Recherche indisponible.")
 
 
-@router.post("/chat")
+@router.post(
+    "/chat",
+    dependencies=[Depends(require_local_ai_client)],
+)
 def chat(request: ChatRequest):
 
     if not request.question.strip():
@@ -234,23 +279,36 @@ def get_stats():
         )
 
 
-@router.post("/process")
-def process_articles(limit: int = 5):
+@router.post(
+    "/process",
+    dependencies=[Depends(require_local_ai_client)],
+)
+def process_articles(limit: Optional[int] = None):
 
     from backend.integration.pipeline import ArticlePipeline
 
-    if not 1 <= limit <= 100:
+    try:
+        max_limit = get_auto_analysis_limit()
+    except ValueError as exc:
+        logger.error("Configuration de limite IA invalide.")
+        raise HTTPException(
+            status_code=503,
+            detail="Configuration du pipeline indisponible.",
+        ) from exc
+
+    effective_limit = max_limit if limit is None else limit
+    if not 1 <= effective_limit <= max_limit:
 
         raise HTTPException(
             400,
-            "La limite doit etre entre 1 et 100."
+            f"La limite doit être comprise entre 1 et {max_limit}."
         )
 
     try:
 
         pipeline = ArticlePipeline()
 
-        return pipeline.run(limit=limit)
+        return pipeline.run(limit=effective_limit)
 
     except Exception:
 

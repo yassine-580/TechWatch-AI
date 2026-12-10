@@ -1,4 +1,5 @@
 from types import SimpleNamespace
+from urllib.request import Request
 
 from backend.collection import rss_collector
 
@@ -41,7 +42,7 @@ def test_collects_multiple_mocked_feeds_and_deduplicates(monkeypatch):
     )
     parsed_urls = []
 
-    def fake_parse(url):
+    def fake_parse(url, **_kwargs):
         parsed_urls.append(url)
         return next(parse)
 
@@ -84,7 +85,7 @@ def test_one_failed_feed_does_not_stop_later_feeds(monkeypatch, caplog):
     )
     parsed_urls = []
 
-    def fake_parse(url):
+    def fake_parse(url, **_kwargs):
         parsed_urls.append(url)
         result = next(results)
         if isinstance(result, Exception):
@@ -109,7 +110,7 @@ def test_sensitive_feed_url_values_are_redacted_from_logs(monkeypatch, caplog):
     monkeypatch.setattr(
         rss_collector.feedparser,
         "parse",
-        lambda _url: _feed(None, [], status=503),
+        lambda _url, **_kwargs: _feed(None, [], status=503),
     )
 
     rss_collector.collect_rss_articles([feed_url])
@@ -126,7 +127,7 @@ def test_parser_receives_original_url(monkeypatch):
     monkeypatch.setattr(
         rss_collector.feedparser,
         "parse",
-        lambda url: parsed_urls.append(url) or _feed("Source", []),
+        lambda url, **_kwargs: parsed_urls.append(url) or _feed("Source", []),
     )
 
     rss_collector.collect_rss_articles([feed_url])
@@ -146,7 +147,7 @@ def test_missing_feed_title_uses_safe_hostname_and_preserves_original_url(
     parsed_urls = []
     entry = {"title": "Article", "link": article_link}
 
-    def fake_parse(url):
+    def fake_parse(url, **_kwargs):
         parsed_urls.append(url)
         return _feed(None, [entry])
 
@@ -171,9 +172,128 @@ def test_missing_title_and_unparseable_url_use_generic_source(monkeypatch):
     monkeypatch.setattr(
         rss_collector.feedparser,
         "parse",
-        lambda _url: _feed(None, [{"link": "https://articles.invalid/story"}]),
+        lambda _url, **_kwargs: _feed(
+            None,
+            [{"link": "https://articles.invalid/story"}],
+        ),
     )
 
     articles = rss_collector.collect_rss_articles(["not a valid URL"])
 
     assert articles[0]["source"] == "Source RSS inconnue"
+
+
+def test_whitespace_only_article_links_are_skipped(monkeypatch):
+    entries = [
+        {"title": "Missing link"},
+        {"title": "Empty link", "link": ""},
+        {"title": "Whitespace link", "link": " \t\n "},
+        {"title": "Valid article", "link": "https://articles.invalid/valid"},
+    ]
+
+    def fake_parse(feed_url, **_kwargs):
+        assert feed_url == "https://feeds.invalid/rss"
+        return _feed("Source", entries)
+
+    monkeypatch.setattr(
+        rss_collector.feedparser,
+        "parse",
+        fake_parse,
+    )
+
+    articles = rss_collector.collect_rss_articles(["https://feeds.invalid/rss"])
+
+    assert [article["title"] for article in articles] == ["Valid article"]
+    assert articles[0]["link"] == "https://articles.invalid/valid"
+
+
+def test_updated_date_is_used_when_published_is_missing(monkeypatch):
+    entry = {
+        "title": "Updated article",
+        "link": "https://articles.invalid/updated",
+        "updated": "2026-12-09T01:00:00Z",
+    }
+
+    def fake_parse(feed_url, **_kwargs):
+        assert feed_url == "https://feeds.invalid/rss"
+        return _feed("Source", [entry])
+
+    monkeypatch.setattr(
+        rss_collector.feedparser,
+        "parse",
+        fake_parse,
+    )
+
+    articles = rss_collector.collect_rss_articles(["https://feeds.invalid/rss"])
+
+    assert articles[0]["published"] == "2026-12-09T01:00:00Z"
+
+
+def test_redirect_handler_allows_same_origin_and_blocks_other_hosts():
+    handler = rss_collector._SameOriginRedirectHandler(
+        "https://feeds.invalid/rss"
+    )
+    request = Request("https://feeds.invalid/rss")
+
+    same_origin_redirect = handler.redirect_request(
+        request,
+        None,
+        302,
+        "Found",
+        {},
+        "https://feeds.invalid/redirected",
+    )
+    private_network_redirect = handler.redirect_request(
+        request,
+        None,
+        302,
+        "Found",
+        {},
+        "http://127.0.0.1/admin",
+    )
+
+    assert same_origin_redirect.full_url == "https://feeds.invalid/redirected"
+    assert private_network_redirect is None
+
+
+def test_redirect_handler_allows_only_http_to_https_same_host_upgrade():
+    handler = rss_collector._SameOriginRedirectHandler("http://feeds.invalid/rss")
+    request = Request("http://feeds.invalid/rss")
+
+    upgrade = handler.redirect_request(
+        request,
+        None,
+        301,
+        "Moved Permanently",
+        {},
+        "https://feeds.invalid/rss",
+    )
+    other_port = handler.redirect_request(
+        request,
+        None,
+        302,
+        "Found",
+        {},
+        "http://feeds.invalid:8080/admin",
+    )
+
+    assert upgrade.full_url == "https://feeds.invalid/rss"
+    assert other_port is None
+
+
+def test_collector_supplies_same_origin_redirect_handler(monkeypatch):
+    received_handlers = []
+
+    def fake_parse(_url, handlers):
+        received_handlers.extend(handlers)
+        return _feed("Source", [])
+
+    monkeypatch.setattr(rss_collector.feedparser, "parse", fake_parse)
+
+    rss_collector.collect_rss_articles(["https://feeds.invalid/rss"])
+
+    assert len(received_handlers) == 1
+    assert isinstance(
+        received_handlers[0],
+        rss_collector._SameOriginRedirectHandler,
+    )

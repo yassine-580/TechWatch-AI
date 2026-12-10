@@ -1,3 +1,7 @@
+from types import SimpleNamespace
+
+import pytest
+
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
@@ -12,6 +16,11 @@ def _client():
 
 def test_post_ingest_uses_service_and_returns_counts(monkeypatch):
     received_urls = []
+    monkeypatch.setattr(
+        routes,
+        "get_scheduler_config",
+        lambda: SimpleNamespace(feed_urls=("https://feeds.invalid/rss",)),
+    )
 
     def fake_ingest(feed_urls):
         received_urls.extend(feed_urls)
@@ -28,6 +37,25 @@ def test_post_ingest_uses_service_and_returns_counts(monkeypatch):
     assert response.status_code == 200
     assert response.json() == {"collected_count": 5, "stored_count": 3}
     assert received_urls == ["https://feeds.invalid/rss"]
+
+
+def test_post_ingest_rejects_unconfigured_feed_without_collecting(monkeypatch):
+    ingest = lambda _feed_urls: pytest.fail("unconfigured feed was collected")
+    monkeypatch.setattr(routes, "collect_and_store_articles", ingest)
+    monkeypatch.setattr(
+        routes,
+        "get_scheduler_config",
+        lambda: SimpleNamespace(feed_urls=("https://feeds.invalid/rss",)),
+    )
+
+    with _client() as client:
+        response = client.post(
+            "/api/ingest",
+            json={"feed_urls": ["http://127.0.0.1:8000/admin"]},
+        )
+
+    assert response.status_code == 403
+    assert response.json()["detail"] == "Un flux RSS demandé n'est pas configuré."
 
 
 def test_post_ingest_rejects_invalid_or_empty_url_lists(monkeypatch):

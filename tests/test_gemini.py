@@ -1,7 +1,48 @@
+import os
 import pytest
 from unittest.mock import Mock, patch
 from google.genai import errors
+from backend.ai import embeddings, gemini
 from backend.ai.gemini import GeminiService
+
+
+@pytest.mark.parametrize("module", [gemini, embeddings])
+def test_loads_project_env_outside_current_directory(module, monkeypatch, tmp_path):
+    project_root = tmp_path / "project"
+    project_root.mkdir()
+    (project_root / ".env").write_text(
+        "TECHWATCH_TEST_CONFIG=from-project-env\n",
+        encoding="utf-8",
+    )
+    other_directory = tmp_path / "other"
+    other_directory.mkdir()
+
+    monkeypatch.setattr(module, "PROJECT_ROOT", project_root)
+    monkeypatch.chdir(other_directory)
+    monkeypatch.delenv("TECHWATCH_TEST_CONFIG", raising=False)
+
+    module._load_project_env()
+
+    assert os.environ["TECHWATCH_TEST_CONFIG"] == "from-project-env"
+
+
+@pytest.mark.parametrize("module", [gemini, embeddings])
+def test_system_environment_takes_priority_over_project_env(
+    module, monkeypatch, tmp_path
+):
+    project_root = tmp_path / "project"
+    project_root.mkdir()
+    (project_root / ".env").write_text(
+        "TECHWATCH_TEST_CONFIG=from-project-env\n",
+        encoding="utf-8",
+    )
+
+    monkeypatch.setattr(module, "PROJECT_ROOT", project_root)
+    monkeypatch.setenv("TECHWATCH_TEST_CONFIG", "from-system-env")
+
+    module._load_project_env()
+
+    assert os.environ["TECHWATCH_TEST_CONFIG"] == "from-system-env"
 
 
 def test_retry_after_503():

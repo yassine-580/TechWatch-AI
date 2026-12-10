@@ -1,13 +1,49 @@
 """Collecte d'articles à partir de flux RSS."""
 
 import logging
-from typing import Any, Dict, Iterable, List, Optional
+from typing import Any, Dict, Iterable, List, Optional, Set, Tuple
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+from urllib.request import HTTPRedirectHandler
 
 import feedparser
 
 
 logger = logging.getLogger(__name__)
+
+
+def _get_url_origin(url: str) -> Optional[Tuple[str, str, int]]:
+    try:
+        parsed_url = urlsplit(url)
+        port = parsed_url.port
+    except ValueError:
+        return None
+
+    scheme = parsed_url.scheme.lower()
+    hostname = parsed_url.hostname
+    if scheme not in {"http", "https"} or not hostname:
+        return None
+
+    default_port = 443 if scheme == "https" else 80
+    return scheme, hostname.rstrip(".").lower(), port or default_port
+
+
+class _SameOriginRedirectHandler(HTTPRedirectHandler):
+    """N'autorise les redirections qu'au sein de l'origine du flux."""
+
+    def __init__(self, feed_url: str):
+        super().__init__()
+        origin = _get_url_origin(feed_url)
+        self.allowed_origins: Set[Tuple[str, str, int]] = set()
+        if origin is not None:
+            self.allowed_origins.add(origin)
+            scheme, hostname, port = origin
+            if scheme == "http" and port == 80:
+                self.allowed_origins.add(("https", hostname, 443))
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if _get_url_origin(newurl) not in self.allowed_origins:
+            return None
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
 def _redact_feed_url(feed_url: str) -> str:
@@ -80,7 +116,10 @@ def collect_rss_articles(
 
     for feed_url in feed_urls:
         try:
-            feed = feedparser.parse(feed_url)
+            feed = feedparser.parse(
+                feed_url,
+                handlers=[_SameOriginRedirectHandler(feed_url)],
+            )
         except (OSError, ValueError) as exc:
             logger.warning(
                 "Impossible de récupérer le flux RSS %s (erreur %s)",
