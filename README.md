@@ -175,7 +175,7 @@ flowchart TD
     RAG --> VECTOR
     RAG --> QUOTA
     SCHED --> WEEKLY
-    SCHED -. Raccordement restant .-> AUTO
+    COL -->|Si IA activee| AUTO
     AUTO --> PIPE
     SQL --> REPORT
     WEEKLY --> REPORT
@@ -190,8 +190,8 @@ hebdomadaire optionnel.
 
 FastAPI gere le cycle de vie du scheduler.
 
-Le raccordement automatique du pipeline IA
-au scheduler reste a finaliser.
+Le pipeline IA est raccorde au scheduler.
+Son activation reste explicite et configurable.
 
 Utiliser un seul worker et une seule replique.
 
@@ -341,6 +341,7 @@ les clés API ou les identifiants SMTP.
 | GEMINI_MODEL | gemini-3.5-flash-lite |
 | GEMINI_EMBEDDING_MODEL | gemini-embedding-001 |
 | AI_ANALYSIS_LIMIT | 3 |
+| AI_AUTO_ANALYSIS_ENABLED | false |
 
 Les modèles sont configurables.
 
@@ -883,7 +884,7 @@ directement sur Internet sans adaptation.
 ### Integrations et validations restantes
 
 - Reexecuter la suite pytest apres les prochaines modifications.
-- Raccorder le pipeline IA automatique au scheduler.
+- Valider le cycle IA planifie en conditions reelles.
 - Valider le workflow PDF et SMTP.
 - Verifier l'historique apres envoi.
 - Evaluer le RAG avec plusieurs articles.
@@ -938,3 +939,61 @@ reste a effectuer.
 Les tests simules ne constituent pas une
 validation reelle de la livraison SMTP.
 
+
+
+## Automatisation du pipeline IA
+
+Le scheduler peut declencher automatiquement
+le pipeline IA apres une collecte RSS reussie.
+
+### Configuration
+
+```dotenv
+AI_AUTO_ANALYSIS_ENABLED=false
+AI_ANALYSIS_LIMIT=3
+```
+
+L'analyse automatique est desactivee par defaut.
+
+Pour l'activer, definir AI_AUTO_ANALYSIS_ENABLED=true
+dans la configuration locale, puis redemarrer
+les services apres validation.
+
+### Deroulement du cycle
+
+1. Collecte des flux RSS autorises.
+2. Enregistrement et deduplication dans SQLite.
+3. Verification de l'activation automatique.
+4. Verification du cooldown Gemini.
+5. Verification des budgets journaliers.
+6. Analyse des articles en attente.
+7. Enregistrement des analyses.
+8. Indexation dans ChromaDB.
+
+Une collecte sans nouvel article peut toujours
+declencher le traitement des articles en attente.
+
+Une erreur de collecte empeche le declenchement IA.
+
+Une erreur IA ne supprime pas les articles collectes.
+
+Le bulletin hebdomadaire conserve sa propre
+planification independante.
+
+### Validation de l'automatisation
+
+| Verification | Resultat |
+|---|---|
+| Tests de reference | 363 |
+| Nouveaux tests de configuration | 18 |
+| Nouveaux tests du scheduler IA | 12 |
+| Total de tests collectes | 393 |
+| Tests reussis sous Windows | 393 |
+| Tests echoues | 0 |
+| Duree | 44.13 secondes |
+
+La validation Docker de cette version et les essais
+periodiques reels restent a effectuer.
+
+
+See [Automatic AI analysis](docs/automatic_analysis.md).

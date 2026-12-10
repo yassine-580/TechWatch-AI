@@ -82,7 +82,7 @@ flowchart TD
     PDF --> SMTP
     SMTP -->|Succes SMTP| HISTORY
     HISTORY --> SQL
-    SCHED -. Raccordement restant .-> AUTO
+    COL -->|Si IA activee| AUTO
 ```
 
 Le scheduler automatise la collecte RSS et peut
@@ -92,8 +92,8 @@ fonctionnalite est explicitement activee.
 Le pipeline IA peut etre declenche par l'API ou
 par le service run_automatic_analysis().
 
-Son raccordement automatique au scheduler reste
-une prochaine etape de l'integration.
+Son raccordement automatique au scheduler est
+implemente avec une activation configurable.
 
 ## 4. Architecture en couches
 
@@ -492,7 +492,7 @@ La validation Docker reste a effectuer.
 
 - Finaliser la fusion de la documentation.
 - Executer l'ensemble des tests automatises.
-- Raccorder l'analyse IA automatique au scheduler.
+- Valider le cycle IA planifie en conditions reelles.
 - Valider le workflow PDF et SMTP combine.
 - Verifier les comportements apres redemarrage.
 - Valider le deploiement Docker final.
@@ -553,3 +553,72 @@ reste a effectuer.
 Les tests simules ne constituent pas une
 validation reelle de la livraison SMTP.
 
+
+
+## Architecture de l'analyse automatique planifiee
+
+```mermaid
+flowchart TD
+    SCHED[APScheduler]
+    RSS[Collecte RSS]
+    SQL[(SQLite)]
+    ENABLED{Analyse IA activee}
+    COOLDOWN{Cooldown actif}
+    BUDGET{Budget disponible}
+    PIPE[Pipeline IA]
+    INDEX[(ChromaDB)]
+    END[Fin du cycle]
+
+    SCHED --> RSS
+    RSS --> SQL
+    SQL --> ENABLED
+    ENABLED -->|Non| END
+    ENABLED -->|Oui| COOLDOWN
+    COOLDOWN -->|Oui| END
+    COOLDOWN -->|Non| BUDGET
+    BUDGET -->|Non| END
+    BUDGET -->|Oui| PIPE
+    PIPE --> SQL
+    PIPE --> INDEX
+    PIPE --> END
+```
+
+Le parametre AI_AUTO_ANALYSIS_ENABLED controle
+le declenchement automatique du traitement IA.
+
+Sa valeur par defaut est false.
+
+Le scheduler reutilise le service
+run_automatic_analysis() sans dupliquer les
+mecanismes de protection Gemini.
+
+La collecte et l'analyse sont executees dans
+la meme tache periodique RSS.
+
+Le parametre max_instances=1 limite les
+executions simultanees de cette tache au
+sein du meme scheduler.
+
+Une erreur IA est journalisee sans annuler
+les resultats de la collecte deja terminee.
+
+Le bulletin hebdomadaire utilise une tache
+independante. Il peut donc selectionner les
+analyses deja enregistrees pendant un cycle IA.
+
+### Validation Windows
+
+- Version de reference : 85ccf3b.
+- Tests de reference : 363.
+- Tests supplementaires : 30.
+- Suite complete : 393 tests reussis.
+- Echecs : 0.
+- Duree : 44.13 secondes.
+
+Les tests utilisent des dependances simulees
+pour les appels aux services externes.
+
+La validation Docker finale reste a effectuer.
+
+
+See [Automatic AI analysis](automatic_analysis.md).

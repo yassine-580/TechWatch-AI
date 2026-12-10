@@ -12,6 +12,10 @@ from apscheduler.triggers.cron import CronTrigger
 from dotenv import dotenv_values, load_dotenv
 
 from backend.collection.ingestion_service import collect_and_store_articles
+from backend.integration.automatic_analysis import (
+    get_auto_analysis_enabled,
+    run_automatic_analysis,
+)
 from backend.integration.report_config import get_report_config
 from backend.integration.weekly_report import run_weekly_report
 
@@ -33,6 +37,7 @@ class SchedulerConfig:
     report_day_of_week: str = "mon"
     report_hour: int = 8
     report_minute: int = 0
+    ai_auto_analysis_enabled: bool = False
 
 
 def get_scheduler_config() -> SchedulerConfig:
@@ -77,10 +82,16 @@ def get_scheduler_config() -> SchedulerConfig:
         report_day_of_week=report_config["schedule_day_of_week"],
         report_hour=report_config["schedule_hour"],
         report_minute=report_config["schedule_minute"],
+        ai_auto_analysis_enabled=get_auto_analysis_enabled(
+            load_environment=False,
+        ),
     )
 
 
-def run_scheduled_collection(feed_urls: Tuple[str, ...]) -> Dict[str, int]:
+def run_scheduled_collection(
+    feed_urls: Tuple[str, ...],
+    ai_auto_analysis_enabled: bool = False,
+) -> Dict[str, int]:
     """Exécute une collecte planifiée et journalise son résultat."""
     logger.info("Démarrage de la collecte planifiée (%d flux).", len(feed_urls))
     try:
@@ -94,6 +105,30 @@ def run_scheduled_collection(feed_urls: Tuple[str, ...]) -> Dict[str, int]:
         result["collected_count"],
         result["stored_count"],
     )
+    if ai_auto_analysis_enabled:
+        logger.info("Starting scheduled automatic AI analysis.")
+
+        try:
+            ai_result = run_automatic_analysis()
+
+            logger.info(
+                "Scheduled AI cycle: processed=%s, "
+                "analyzed=%s, indexed=%s, failed=%s, "
+                "quota_exceeded=%s, budget_exceeded=%s",
+                ai_result.get("processed", 0),
+                ai_result.get("analyzed", 0),
+                ai_result.get("indexed", 0),
+                ai_result.get("failed", 0),
+                ai_result.get("quota_exceeded", False),
+                ai_result.get("budget_exceeded", False),
+            )
+
+        except Exception:
+            logger.error(
+                "Scheduled AI analysis failed. "
+                "RSS ingestion results are preserved."
+            )
+
     return result
 
 
@@ -131,7 +166,10 @@ def start_scheduler() -> Optional[BackgroundScheduler]:
                     run_scheduled_collection,
                     trigger="interval",
                     minutes=config.interval_minutes,
-                    args=[config.feed_urls],
+                    args=[
+                        config.feed_urls,
+                        config.ai_auto_analysis_enabled,
+                    ],
                     id="rss_collection",
                     replace_existing=True,
                     max_instances=1,
@@ -157,6 +195,11 @@ def start_scheduler() -> Optional[BackgroundScheduler]:
             raise
 
         _scheduler = scheduler
+
+        logger.info(
+            "Automatic AI analysis enabled: %s",
+            config.ai_auto_analysis_enabled,
+        )
         if config.report_enabled:
             logger.info(
                 "Reporting hebdomadaire planifié : %s à %02d:%02d UTC.",

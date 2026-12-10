@@ -1,5 +1,6 @@
 import logging
 import os
+from pathlib import Path
 
 from dotenv import load_dotenv
 
@@ -12,6 +13,38 @@ from backend.ai.quota_guard import (
 
 
 logger = logging.getLogger(__name__)
+
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+ENV_FILE = PROJECT_ROOT / ".env"
+
+
+
+def get_auto_analysis_enabled(
+    *, load_environment=True
+):
+    """Read and validate automatic AI activation."""
+
+    if load_environment:
+        load_dotenv(
+            dotenv_path=ENV_FILE,
+            override=False,
+        )
+
+    value = os.getenv(
+        "AI_AUTO_ANALYSIS_ENABLED",
+        "false",
+    ).strip().lower()
+
+    if value in {"true", "1", "yes"}:
+        return True
+
+    if value in {"false", "0", "no"}:
+        return False
+
+    raise ValueError(
+        "AI_AUTO_ANALYSIS_ENABLED must be "
+        "true, false, 1, 0, yes or no."
+    )
 
 
 def get_auto_analysis_limit():
