@@ -1,6 +1,8 @@
-﻿import requests
+import requests
 import streamlit as st
 import pandas as pd
+
+from frontend.quota_dashboard import show_quota_dashboard
 
 
 def show_dashboard(api_url):
@@ -12,6 +14,10 @@ def show_dashboard(api_url):
     )
 
     st.button("Actualiser les statistiques")
+
+    show_quota_dashboard(api_url)
+
+    st.divider()
 
     try:
 

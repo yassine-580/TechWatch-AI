@@ -1,9 +1,14 @@
-﻿import logging
+import logging
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
 from backend.ai.analyzer import ArticleAnalyzer
+
+from backend.ai.exceptions import (
+    GeminiBudgetExceeded,
+    GeminiQuotaExceeded
+)
 from backend.rag.vector_store import VectorStore
 from backend.rag.rag_engine import RAGEngine
 
@@ -58,6 +63,28 @@ def analyze_article(request: ArticleRequest):
             request.content
         )
 
+    except GeminiBudgetExceeded as exc:
+
+        raise HTTPException(
+            status_code=429,
+            detail={
+                "code": "GEMINI_BUDGET_EXCEEDED",
+                "operation": exc.operation,
+                "message": "Budget journalier Gemini epuise."
+            }
+        ) from exc
+
+    except GeminiQuotaExceeded as exc:
+
+        raise HTTPException(
+            status_code=429,
+            detail={
+                "code": "GEMINI_QUOTA_EXCEEDED",
+                "operation": exc.operation,
+                "message": "Quota Google Gemini atteint. Reessayez plus tard."
+            }
+        ) from exc
+
     except Exception:
         logger.exception("Echec de l'analyse IA")
         raise HTTPException(503, "Service IA indisponible.")
@@ -84,6 +111,28 @@ def search_articles(request: SearchRequest):
             "results": results
         }
 
+    except GeminiBudgetExceeded as exc:
+
+        raise HTTPException(
+            status_code=429,
+            detail={
+                "code": "GEMINI_BUDGET_EXCEEDED",
+                "operation": exc.operation,
+                "message": "Budget journalier Gemini epuise."
+            }
+        ) from exc
+
+    except GeminiQuotaExceeded as exc:
+
+        raise HTTPException(
+            status_code=429,
+            detail={
+                "code": "GEMINI_QUOTA_EXCEEDED",
+                "operation": exc.operation,
+                "message": "Quota Google Gemini atteint. Reessayez plus tard."
+            }
+        ) from exc
+
     except Exception:
         logger.exception("Echec de la recherche")
         raise HTTPException(503, "Recherche indisponible.")
@@ -103,6 +152,28 @@ def chat(request: ChatRequest):
             request.question,
             limit=request.limit
         )
+
+    except GeminiBudgetExceeded as exc:
+
+        raise HTTPException(
+            status_code=429,
+            detail={
+                "code": "GEMINI_BUDGET_EXCEEDED",
+                "operation": exc.operation,
+                "message": "Budget journalier Gemini epuise."
+            }
+        ) from exc
+
+    except GeminiQuotaExceeded as exc:
+
+        raise HTTPException(
+            status_code=429,
+            detail={
+                "code": "GEMINI_QUOTA_EXCEEDED",
+                "operation": exc.operation,
+                "message": "Quota Google Gemini atteint. Reessayez plus tard."
+            }
+        ) from exc
 
     except Exception:
         logger.exception("Echec du RAG")
@@ -207,4 +278,56 @@ def article_catalog():
         raise HTTPException(
             503,
             "Catalogue indisponible."
+        )
+
+
+@router.get("/quota")
+def get_quota_status():
+
+    from backend.ai.quota_budget import get_daily_usage
+
+    from backend.ai.quota_guard import (
+        get_active_blocks,
+        get_cooldown_minutes,
+        utc_now
+    )
+
+    try:
+
+        now = utc_now()
+
+        usage = get_daily_usage(now=now)
+
+        blocks = get_active_blocks(now=now)
+
+        exhausted_operations = [
+            operation
+            for operation, details
+            in usage["operations"].items()
+            if details["remaining"] == 0
+        ]
+
+        return {
+            "day": usage["day"],
+            "timezone": "UTC",
+            "operations": usage["operations"],
+            "cooldown_minutes": get_cooldown_minutes(),
+            "cooldown_active": bool(blocks),
+            "blocked_operations": blocks,
+            "budget_exceeded": bool(exhausted_operations),
+            "budget_blocked_operations": exhausted_operations,
+            "automatic_analysis_available": (
+                not blocks and not exhausted_operations
+            )
+        }
+
+    except Exception:
+
+        logger.exception(
+            "Echec de consultation des quotas Gemini"
+        )
+
+        raise HTTPException(
+            503,
+            "Statistiques des quotas indisponibles."
         )

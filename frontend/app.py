@@ -1,8 +1,8 @@
 import os
-import requests
 import streamlit as st
 from dashboard import show_dashboard
 from catalog import show_catalog
+from frontend.api_client import call_api as request_api
 
 
 API_URL = os.getenv(
@@ -25,24 +25,11 @@ st.caption(
 
 def call_api(endpoint, payload):
 
-    try:
-
-        response = requests.post(
-            f"{API_URL}/{endpoint}",
-            json=payload,
-            timeout=180
-        )
-
-        response.raise_for_status()
-
-        return response.json()
-
-    except requests.RequestException:
-        st.error(
-            "Service indisponible. Verifiez FastAPI."
-        )
-
-        return None
+    return request_api(
+        API_URL,
+        endpoint,
+        payload
+    )
 
 
 with st.sidebar:
