@@ -72,3 +72,26 @@ def test_invalid_boolean(monkeypatch):
 
     with pytest.raises(ValueError):
         report_config.get_report_config()
+
+
+@pytest.mark.parametrize("value", ["11", "100"])
+def test_report_max_articles_rejects_excess(
+    monkeypatch, value
+):
+
+    monkeypatch.setenv(
+        "REPORT_MAX_ARTICLES", value
+    )
+
+    with pytest.raises(ValueError):
+
+        report_config.get_report_config()
+
+
+def test_report_max_articles_accepts_ten(monkeypatch):
+
+    monkeypatch.setenv(
+        "REPORT_MAX_ARTICLES", "10"
+    )
+
+    assert report_config.get_report_config()["limit"] == 10

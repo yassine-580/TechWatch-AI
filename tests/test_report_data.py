@@ -382,3 +382,40 @@ def test_invalid_weekly_parameters():
         report_data.prepare_report_data(
             now=datetime(2026, 12, 8)
         )
+
+
+@pytest.mark.parametrize("value", [11, 100])
+def test_report_rejects_excessive_limit(value):
+
+    with pytest.raises(ValueError):
+
+        report_data.prepare_report_data(
+            limit=value
+        )
+
+
+def test_report_accepts_maximum_limit(monkeypatch):
+
+    articles = [
+        make_article(article_id, 80)
+        for article_id in range(1, 16)
+    ]
+
+    monkeypatch.setattr(
+        report_data,
+        "get_catalog",
+        lambda: {
+            "total_articles": 15,
+            "analyzed_articles": 15,
+            "articles": articles
+        }
+    )
+
+    result = report_data.prepare_report_data(
+        limit=10,
+        now=REFERENCE_NOW
+    )
+
+    assert result["limit"] == 10
+    assert result["selected_count"] == 10
+    assert len(result["articles"]) == 10

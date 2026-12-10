@@ -1,4 +1,4 @@
-﻿from datetime import datetime, timezone, timedelta
+from datetime import datetime, timezone, timedelta
 from email.utils import parsedate_to_datetime
 
 from backend.database.catalog import get_catalog
@@ -72,9 +72,9 @@ def prepare_report_data(
             "Le score minimal doit etre entre 0 et 100."
         )
 
-    if type(limit) is not int or not 1 <= limit <= 100:
+    if type(limit) is not int or not 1 <= limit <= 10:
         raise ValueError(
-            "La limite doit etre entre 1 et 100."
+            "La limite doit etre entre 1 et 10."
         )
 
     if type(lookback_days) is not int or not 1 <= lookback_days <= 365:

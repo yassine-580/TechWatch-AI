@@ -110,3 +110,33 @@ def test_sent_timestamp(temporary_database):
         )
 
         assert row.sent_at.endswith("+00:00")
+
+
+def test_sent_table_initialized(temporary_database):
+
+    from sqlalchemy import inspect
+
+    db.initialize_database()
+
+    inspector = inspect(db.engine)
+
+    assert inspector.has_table("sent_articles")
+
+    primary_key = inspector.get_pk_constraint(
+        "sent_articles"
+    )
+
+    assert primary_key["constrained_columns"] == [
+        "article_id"
+    ]
+
+
+def test_history_survives_initialization(
+    temporary_database
+):
+
+    sent_articles.mark_articles_as_sent([1])
+
+    db.initialize_database()
+
+    assert sent_articles.get_sent_article_ids() == {1}

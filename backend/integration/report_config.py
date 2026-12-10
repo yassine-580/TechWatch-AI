@@ -1,4 +1,4 @@
-﻿import os
+import os
 
 from dotenv import load_dotenv
 
@@ -49,7 +49,7 @@ def get_report_config():
             "REPORT_MIN_SCORE", 60, 0, 100
         ),
         "limit": read_int(
-            "REPORT_MAX_ARTICLES", 10, 1, 100
+            "REPORT_MAX_ARTICLES", 10, 1, 10
         ),
         "lookback_days": read_int(
             "REPORT_LOOKBACK_DAYS", 7, 1, 365
