@@ -168,10 +168,9 @@ def test_send_report_email_uses_mock_smtp(monkeypatch, tmp_path):
     smtp_client = smtp_context.__enter__.return_value
     smtp_factory = MagicMock(return_value=smtp_context)
     monkeypatch.setattr(email_sender, "get_email_config", _config)
-    monkeypatch.setattr(email_sender, "generate_pdf_report", lambda: pdf_path)
     monkeypatch.setattr(email_sender.smtplib, "SMTP", smtp_factory)
 
-    result = email_sender.send_report_email()
+    result = email_sender.send_report_email(pdf_path)
 
     assert result == pdf_path
     smtp_factory.assert_called_once_with("smtp.invalid", 2525, timeout=30)
@@ -201,7 +200,6 @@ def test_send_report_email_reraises_smtp_errors_without_logging_details(
         "simulated-private-server-response"
     )
     monkeypatch.setattr(email_sender, "get_email_config", _config)
-    monkeypatch.setattr(email_sender, "generate_pdf_report", lambda: pdf_path)
     monkeypatch.setattr(
         email_sender.smtplib,
         "SMTP",
@@ -209,7 +207,7 @@ def test_send_report_email_reraises_smtp_errors_without_logging_details(
     )
 
     with pytest.raises(smtplib.SMTPException):
-        email_sender.send_report_email()
+        email_sender.send_report_email(pdf_path)
 
     assert "simulated-private-server-response" not in caplog.text
 
@@ -226,7 +224,6 @@ def test_send_report_email_does_not_log_authentication_details(
         535, b"simulated-private-authentication-response"
     )
     monkeypatch.setattr(email_sender, "get_email_config", _config)
-    monkeypatch.setattr(email_sender, "generate_pdf_report", lambda: pdf_path)
     monkeypatch.setattr(
         email_sender.smtplib,
         "SMTP",
@@ -234,7 +231,7 @@ def test_send_report_email_does_not_log_authentication_details(
     )
 
     with pytest.raises(smtplib.SMTPAuthenticationError):
-        email_sender.send_report_email()
+        email_sender.send_report_email(pdf_path)
 
     assert "not-a-real-password" not in caplog.text
     assert "simulated-private-authentication-response" not in caplog.text
@@ -249,11 +246,10 @@ def test_send_report_email_handles_connection_errors_without_logging_details(
         side_effect=OSError("simulated-private-connection-detail")
     )
     monkeypatch.setattr(email_sender, "get_email_config", _config)
-    monkeypatch.setattr(email_sender, "generate_pdf_report", lambda: pdf_path)
     monkeypatch.setattr(email_sender.smtplib, "SMTP", smtp_factory)
 
     with pytest.raises(OSError):
-        email_sender.send_report_email()
+        email_sender.send_report_email(pdf_path)
 
     assert "not-a-real-password" not in caplog.text
     assert "simulated-private-connection-detail" not in caplog.text

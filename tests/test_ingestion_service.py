@@ -6,6 +6,7 @@ from fastapi.testclient import TestClient
 from backend.api import routes
 from backend.collection import ingestion_service
 from backend.collection import rss_collector
+from backend.database.catalog import get_catalog
 from backend.reports import pdf_generator
 
 
@@ -116,7 +117,9 @@ def test_safe_source_flows_through_database_api_and_pdf(
     assert len(stored_articles) == 2
     assert all(article.source == "feeds.invalid" for article in stored_articles)
 
-    report_path = pdf_generator.generate_pdf_report(tmp_path / "reports")
+    report_path = pdf_generator.generate_pdf_report(
+        get_catalog()["articles"], tmp_path / "reports"
+    )
     report_content = report_path.read_bytes()
     assert b"feeds.invalid" in report_content
     for article_link in article_links:

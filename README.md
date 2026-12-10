@@ -1,4 +1,4 @@
-﻿# TechWatch AI
+# TechWatch AI
 
 ![Python](https://img.shields.io/badge/Python-3.11-blue)
 ![FastAPI](https://img.shields.io/badge/FastAPI-REST-009688)
@@ -6,7 +6,7 @@
 ![Gemini](https://img.shields.io/badge/Google-Gemini-4285F4)
 ![ChromaDB](https://img.shields.io/badge/ChromaDB-Vector%20Database-purple)
 ![Docker](https://img.shields.io/badge/Docker-Compose-2496ED)
-![Tests](https://img.shields.io/badge/Tests-281%20passed-brightgreen)
+![Reference tests](https://img.shields.io/badge/Reference%20tests-281%20passed-brightgreen)
 
 ## Présentation
 
@@ -29,6 +29,17 @@ la consommation des ressources Gemini.
 
 Le projet comprend également des services de préparation
 de bulletins technologiques, de génération PDF et d'envoi SMTP.
+
+## Etat de la version
+
+La branche `feature/final-release` combine
+les contributions des deux membres.
+
+- Version de depart : `0e51555`.
+- Contribution reporting : `28f028f`.
+- Ancetre commun : `25356e0`.
+
+La validation finale est en cours.
 
 ## Membres du projet
 
@@ -80,6 +91,11 @@ Voir [Contributions et organisation du travail](docs/contributions.md).
 - Assistant RAG.
 - Recherche sémantique.
 - Supervision des budgets Gemini.
+- Cache des statistiques pendant 60 secondes.
+- Actualisation manuelle des statistiques.
+- Validation des reponses JSON.
+- Gestion centralisee des erreurs HTTP.
+- Validation des scores et des liens externes.
 
 ### Robustesse
 
@@ -93,15 +109,19 @@ Voir [Contributions et organisation du travail](docs/contributions.md).
 
 ### Reporting
 
-- Sélection des articles pertinents.
-- Période glissante configurable.
-- Limitation du bulletin à dix articles.
-- Historique des articles envoyés.
-- Services de génération PDF et d'envoi SMTP.
+- Selection des articles pertinents.
+- Periode glissante configurable.
+- Maximum absolu de dix articles.
+- Historique persistant des envois.
+- Exclusion des articles deja envoyes.
+- Generation PDF.
+- Envoi SMTP.
+- Planification hebdomadaire optionnelle.
+- Verrouillage des executions concurrentes.
+- Historisation apres succes SMTP.
 
-Le raccordement du bulletin hebdomadaire filtré
-et de l'analyse automatique au scheduler reste
-à finaliser dans la version de référence.
+Le workflow hebdomadaire est integre dans le code.
+Sa validation complete reste a effectuer.
 
 ### Déploiement
 
@@ -112,7 +132,7 @@ et de l'analyse automatique au scheduler reste
 - Volumes persistants SQLite et ChromaDB.
 - Volume destiné aux rapports PDF.
 
-## Architecture générale
+## Architecture generale
 
 ```mermaid
 flowchart TD
@@ -121,50 +141,59 @@ flowchart TD
     COL[Collecte RSS]
     SQL[(SQLite)]
     PIPE[Pipeline IA]
+    AUTO[Analyse automatique]
     QUOTA[Protection Gemini]
     GEM[Google Gemini]
+    VECTOR[VectorStore]
     CHR[(ChromaDB)]
     RAG[Moteur RAG]
     API[FastAPI]
     UI[Streamlit]
-    REPORT[Preparation du bulletin]
+    WEEKLY[Workflow hebdomadaire]
+    REPORT[Selection des articles]
     PDF[Generation PDF]
     SMTP[Envoi SMTP]
+    HISTORY[Historique des envois]
 
-    SCHED --> COL
     RSS --> COL
+    SCHED --> COL
     COL --> SQL
-
     UI --> API
     API --> COL
     API --> PIPE
+    API --> RAG
     API --> SQL
     API --> CHR
-    API --> RAG
     API --> QUOTA
-
     SQL --> PIPE
     PIPE --> QUOTA
     QUOTA --> GEM
     PIPE --> SQL
-    PIPE --> CHR
-
-    RAG --> CHR
+    PIPE --> VECTOR
+    VECTOR --> CHR
+    VECTOR --> QUOTA
+    RAG --> VECTOR
     RAG --> QUOTA
-
+    SCHED --> WEEKLY
+    SCHED -. Raccordement restant .-> AUTO
+    AUTO --> PIPE
     SQL --> REPORT
-    REPORT -. Integration cible .-> PDF
-    PDF -. Workflow hebdomadaire cible .-> SMTP
+    WEEKLY --> REPORT
+    REPORT --> PDF
+    PDF --> SMTP
+    SMTP -->|Succes SMTP| HISTORY
+    HISTORY --> SQL
 ```
 
-Le scheduler automatise actuellement la collecte RSS.
+APScheduler planifie la collecte RSS et le bulletin
+hebdomadaire optionnel.
 
-Le pipeline IA peut être déclenché depuis l'API
-ou par un appel explicite au service
-run_automatic_analysis().
+FastAPI gere le cycle de vie du scheduler.
 
-La planification automatique de l'analyse IA
-et du bulletin hebdomadaire reste à intégrer.
+Le raccordement automatique du pipeline IA
+au scheduler reste a finaliser.
+
+Utiliser un seul worker et une seule replique.
 
 Voir [Architecture technique](docs/architecture.md)
 et [Diagrammes UML](docs/uml.md).
@@ -214,6 +243,8 @@ TechWatch-AI/
 +-- frontend/
 |   +-- app.py
 |   +-- api_client.py
+|   +-- api_errors.py
+|   +-- frontend_env.py
 |   +-- catalog.py
 |   +-- dashboard.py
 |   +-- quota_dashboard.py
@@ -225,6 +256,8 @@ TechWatch-AI/
 |   +-- rag.md
 |   +-- quota_management.md
 |   +-- api_reference.md
+|   +-- api.md
+|   +-- weekly-reporting.md
 |   +-- docker_deployment.md
 |   +-- testing.md
 |   +-- uml.md
@@ -257,22 +290,25 @@ Une validation antérieure du projet utilisait
 
 ## Installation
 
-### 1. Cloner le dépôt
+### 1. Cloner le depot
 
 ```powershell
 git clone https://github.com/yassine-580/TechWatch-AI.git
 cd TechWatch-AI
 ```
 
-Pour reproduire précisément la version fonctionnelle
-Docker validée, utiliser le commit de référence :
+Apres publication de la branche combinee :
 
 ```powershell
 git fetch origin
-git switch -c reproduction-docker ee08862
+git switch feature/final-release
 ```
 
-Cette commande est destinée à une nouvelle installation.
+Avant publication, utiliser le depot local
+contenant la branche d'integration.
+
+Le commit ee08862 correspond a la validation
+Docker historique avant la fusion du reporting.
 
 ### 2. Configuration
 
@@ -359,6 +395,15 @@ Les compteurs utilisent la journée UTC.
 | REPORT_MAX_ARTICLES | 10 |
 | REPORT_LOOKBACK_DAYS | 7 |
 | REPORT_EXCLUDE_SENT | true |
+| REPORT_SCHEDULE_ENABLED | false |
+| REPORT_SCHEDULE_DAY_OF_WEEK | mon |
+| REPORT_SCHEDULE_HOUR | 8 |
+| REPORT_SCHEDULE_MINUTE | 0 |
+
+Le bulletin est desactive par defaut.
+Son horaire par defaut est le lundi a 08:00 UTC.
+
+Configurer SMTP avant toute activation reelle.
 
 ### SMTP
 
@@ -639,25 +684,57 @@ Voir [Protection des quotas Gemini](docs/quota_management.md).
 
 ## Bulletin hebdomadaire
 
-Le service prepare_report_data() sélectionne
-les articles pertinents à partir de SQLite.
+Le service `prepare_report_data()` selectionne
+les articles analyses selon leur score,
+leur date de publication et leur historique.
 
-Les règles par défaut sont :
+Configuration par defaut :
 
-- Articles publiés durant les sept derniers jours.
-- Score minimum de 60/100.
-- Maximum de dix articles.
-- Tri décroissant par score.
-- Exclusion des articles déjà envoyés.
+- Score minimal : 60/100.
+- Periode glissante : sept jours.
+- Maximum : dix articles.
+- Exclusion des articles deja envoyes.
+- Tri par score puis identifiant decroissants.
 
-Cette préparation ne nécessite aucun appel Gemini.
+Aucun appel Gemini supplementaire.
 
-Les services PDF et SMTP existent dans le projet.
+Le service `run_weekly_report()` orchestre :
 
-Le workflow hebdomadaire combiné, comprenant
-la génération du bulletin filtré, l'envoi
-et la mise à jour de l'historique après envoi,
-reste à intégrer et à valider.
+1. Acquisition d'un verrou exclusif.
+2. Selection des articles eligibles.
+3. Generation du PDF.
+4. Envoi SMTP avec piece jointe.
+5. Historisation des articles dans SQLite.
+
+Un bulletin vide ne genere aucun PDF ni email.
+
+Le contenu RSS brut est exclu de la selection
+transmise au generateur PDF.
+
+Les rapports sont conserves dans
+`backend/reports/generated/`.
+
+La planification est controlee par
+`REPORT_SCHEDULE_ENABLED`.
+
+Aucune route HTTP ni action Streamlit ne
+declenche directement l'envoi SMTP.
+
+L'historisation intervient apres acceptation SMTP.
+
+Les insertions dans sent_articles sont idempotentes.
+
+Un verrou processus et un verrou fichier limitent
+les executions concurrentes partageant la meme base.
+
+SMTP et SQLite ne constituent pas une transaction
+atomique. Une interruption entre ces operations
+peut provoquer un nouvel envoi.
+
+L'acceptation SMTP ne garantit pas la livraison
+effective dans la boite de reception.
+
+Voir [Reporting hebdomadaire](docs/weekly-reporting.md).
 
 ## Tests automatisés
 
@@ -699,6 +776,28 @@ une mesure de couverture du code.
 
 Voir [Tests et validation technique](docs/testing.md).
 
+### Validation intermediaire
+
+Branche : feature/final-release.
+
+| Suite | Resultat |
+|---|---|
+| Client API | 10 tests reussis |
+| Frontend combine | 41 tests reussis |
+| Configuration et selection | 67 tests reussis |
+| Reporting et persistance SQLite | 90 tests reussis |
+| Syntaxe Python globale | Validee |
+
+Les 281 tests historiques concernent ee08862.
+
+Les suites intermediaires se recouvrent et
+ne doivent pas etre additionnees.
+
+La suite complete combinee est validee sous Windows.
+
+Les tests simules ne valident pas la disponibilite
+reelle des services Gemini et SMTP.
+
 ## Validation fonctionnelle réelle
 
 Version de référence : ee08862.
@@ -737,6 +836,8 @@ de la qualité du RAG ou des performances.
 | [RAG](docs/rag.md) | Embeddings et recherche sémantique |
 | [Protection Gemini](docs/quota_management.md) | Budgets, cooldown et robustesse |
 | [API REST](docs/api_reference.md) | Endpoints et réponses HTTP |
+| [API complementaire](docs/api.md) | Reference API |
+| [Reporting hebdomadaire](docs/weekly-reporting.md) | PDF et SMTP |
 | [Docker Compose](docs/docker_deployment.md) | Installation et déploiement |
 | [Tests](docs/testing.md) | Stratégie et résultats de validation |
 | [Diagrammes UML](docs/uml.md) | Modélisation du système |
@@ -779,14 +880,18 @@ directement sur Internet sans adaptation.
 - Docker Compose.
 - Persistance après recréation des conteneurs.
 
-### Intégrations restantes
+### Integrations et validations restantes
 
-- Raccordement du pipeline automatique au scheduler.
-- Intégration finale du bulletin hebdomadaire.
-- Validation PDF et SMTP de bout en bout.
-- Validation de l'historique après envoi.
-- Évaluation RAG avec plusieurs articles.
-- Validation de la version combinée finale.
+- Reexecuter la suite pytest apres les prochaines modifications.
+- Raccorder le pipeline IA automatique au scheduler.
+- Valider le workflow PDF et SMTP.
+- Verifier l'historique apres envoi.
+- Evaluer le RAG avec plusieurs articles.
+- Revalider Docker Compose.
+- Harmoniser les documents techniques.
+- Effectuer une revue commune des contributions.
+- Publier feature/final-release.
+- Preparer la Pull Request vers develop.
 
 ## Dépôt GitHub
 
@@ -806,3 +911,30 @@ des ressources IA.
 
 Son architecture permet de poursuivre l'intégration,
 les tests et les améliorations dans un cadre collaboratif.
+
+
+### Validation complete Windows
+
+Date : 10 decembre 2026.
+
+| Indicateur | Resultat |
+|---|---|
+| Branche | feature/final-release |
+| Python | 3.11.9 |
+| pytest | 9.2.0 |
+| Tests collectes | 363 |
+| Tests reussis | 363 |
+| Tests echoues | 0 |
+| Taux de reussite | 100 % |
+| Duree | 43.54 secondes |
+| Conflits Git restants | 0 |
+
+La suite complete de la version combinee
+est validee sous Windows.
+
+La validation Docker Linux de cette version
+reste a effectuer.
+
+Les tests simules ne constituent pas une
+validation reelle de la livraison SMTP.
+

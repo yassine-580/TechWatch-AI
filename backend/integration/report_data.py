@@ -1,12 +1,19 @@
-from datetime import datetime, timezone, timedelta
+﻿"""Selection des articles eligibles au bulletin hebdomadaire."""
+
+from collections.abc import Mapping
+from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
 
 from backend.database.catalog import get_catalog
 from backend.database.sent_articles import get_sent_article_ids
-from backend.integration.report_config import get_report_config
+from backend.integration.report_config import (
+    get_report_config,
+    MAX_REPORT_ARTICLES,
+)
 
 
 def normalize_published(value):
+    """Normalise une date ISO ou RSS en chaine ISO 8601 UTC."""
 
     if not isinstance(value, str) or not value.strip():
         return None
@@ -14,34 +21,42 @@ def normalize_published(value):
     value = value.strip()
 
     try:
-
         try:
-            date = datetime.fromisoformat(
+            published = datetime.fromisoformat(
                 value.replace("Z", "+00:00")
             )
 
         except ValueError:
-            date = parsedate_to_datetime(value)
+            published = parsedate_to_datetime(value)
 
-        if date.tzinfo is None:
-            date = date.replace(tzinfo=timezone.utc)
+        if published.tzinfo is None:
+            published = published.replace(
+                tzinfo=timezone.utc
+            )
 
-        return date.astimezone(timezone.utc).isoformat()
+        return published.astimezone(
+            timezone.utc
+        ).isoformat()
 
-    except (ValueError, TypeError, OverflowError):
+    except (TypeError, ValueError, OverflowError):
         return None
 
 
 def normalize_keywords(value):
+    """Retourne une liste de mots-cles textuels valides."""
 
     if not isinstance(value, list):
         return []
 
     return [
-        keyword.strip()
-        for keyword in value
-        if isinstance(keyword, str) and keyword.strip()
+        item.strip()
+        for item in value
+        if isinstance(item, str) and item.strip()
     ]
+
+
+# Compatibilite avec les deux implementations.
+_normalize_keywords = normalize_keywords
 
 
 def prepare_report_data(
@@ -50,36 +65,55 @@ def prepare_report_data(
     *,
     lookback_days=None,
     exclude_sent=None,
-    now=None
+    now=None,
 ):
+    """Prepare les donnees du bulletin sans appel Gemini."""
 
     config = get_report_config()
 
-    if min_score is None:
-        min_score = config["min_score"]
+    min_score = (
+        config["min_score"]
+        if min_score is None
+        else min_score
+    )
 
-    if limit is None:
-        limit = config["limit"]
+    limit = (
+        config["limit"]
+        if limit is None
+        else limit
+    )
 
-    if lookback_days is None:
-        lookback_days = config["lookback_days"]
+    lookback_days = (
+        config["lookback_days"]
+        if lookback_days is None
+        else lookback_days
+    )
 
-    if exclude_sent is None:
-        exclude_sent = config["exclude_sent"]
+    exclude_sent = (
+        config["exclude_sent"]
+        if exclude_sent is None
+        else exclude_sent
+    )
 
     if type(min_score) is not int or not 0 <= min_score <= 100:
         raise ValueError(
-            "Le score minimal doit etre entre 0 et 100."
+            "Le score minimal doit etre compris entre 0 et 100."
         )
 
-    if type(limit) is not int or not 1 <= limit <= 10:
+    if (
+        type(limit) is not int
+        or not 1 <= limit <= MAX_REPORT_ARTICLES
+    ):
         raise ValueError(
-            "La limite doit etre entre 1 et 10."
+            "La limite doit etre comprise entre 1 et 10."
         )
 
-    if type(lookback_days) is not int or not 1 <= lookback_days <= 365:
+    if (
+        type(lookback_days) is not int
+        or not 1 <= lookback_days <= 365
+    ):
         raise ValueError(
-            "La periode doit etre entre 1 et 365 jours."
+            "La periode doit etre comprise entre 1 et 365 jours."
         )
 
     if type(exclude_sent) is not bool:
@@ -107,6 +141,14 @@ def prepare_report_data(
 
     catalog = get_catalog()
 
+    if (
+        not isinstance(catalog, Mapping)
+        or not isinstance(catalog.get("articles"), list)
+    ):
+        raise ValueError(
+            "Le catalogue d'articles est invalide."
+        )
+
     sent_ids = (
         get_sent_article_ids()
         if exclude_sent
@@ -117,20 +159,29 @@ def prepare_report_data(
 
     for article in catalog["articles"]:
 
-        if not article["analyzed"]:
+        if not isinstance(article, Mapping):
             continue
 
-        if article["score"] is None:
+        if article.get("analyzed") is not True:
             continue
 
-        if article["score"] < min_score:
+        article_id = article.get("id")
+        score = article.get("score")
+
+        if type(article_id) is not int or article_id <= 0:
             continue
 
-        if article["id"] in sent_ids:
+        if (
+            type(score) is not int
+            or not min_score <= score <= 100
+        ):
+            continue
+
+        if article_id in sent_ids:
             continue
 
         published = normalize_published(
-            article["published"]
+            article.get("published")
         )
 
         if published is None:
@@ -143,25 +194,65 @@ def prepare_report_data(
         if not period_start <= published_date <= now:
             continue
 
+        title = article.get("title")
+        source = article.get("source")
+        url = article.get("url")
+        summary = article.get("summary")
+        category = article.get("category")
+
+        summary = (
+            summary
+            if isinstance(summary, str)
+            else ""
+        )
+
+        # Ne jamais transmettre automatiquement
+        # le contenu RSS brut dans le bulletin.
+        report_content = (
+            summary
+            if summary.strip()
+            else (
+                "Non disponible "
+                "(contenu brut omis pour confidentialite)"
+            )
+        )
+
         selected.append({
-            "id": article["id"],
-            "title": article["title"],
-            "source": article["source"],
-            "published": published,
-            "url": article["url"],
-            "summary": article["summary"],
-            "category": article["category"],
-            "keywords": normalize_keywords(
-                article["keywords"]
+            "id": article_id,
+            "title": (
+                title
+                if isinstance(title, str)
+                else "Sans titre"
             ),
-            "score": article["score"],
-            "indexed": article["indexed"] is True
+            "source": (
+                source
+                if isinstance(source, str)
+                else "Inconnue"
+            ),
+            "published": published,
+            "url": (
+                url
+                if isinstance(url, str)
+                else ""
+            ),
+            "summary": summary,
+            "content": report_content,
+            "category": (
+                category
+                if isinstance(category, str)
+                else ""
+            ),
+            "keywords": normalize_keywords(
+                article.get("keywords")
+            ),
+            "score": score,
+            "indexed": article.get("indexed") is True,
         })
 
     selected.sort(
         key=lambda article: (
             -article["score"],
-            -article["id"]
+            -article["id"],
         )
     )
 
@@ -173,10 +264,16 @@ def prepare_report_data(
         "period_end": now.isoformat(),
         "lookback_days": lookback_days,
         "exclude_sent": exclude_sent,
-        "total_collected": catalog["total_articles"],
-        "total_analyzed": catalog["analyzed_articles"],
+        "total_collected": catalog.get(
+            "total_articles",
+            len(catalog["articles"]),
+        ),
+        "total_analyzed": catalog.get(
+            "analyzed_articles",
+            0,
+        ),
         "min_score": min_score,
         "limit": limit,
         "selected_count": len(selected),
-        "articles": selected
+        "articles": selected,
     }

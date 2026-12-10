@@ -1,4 +1,4 @@
-﻿from unittest.mock import Mock
+from unittest.mock import Mock
 
 import pytest
 import requests
@@ -177,3 +177,27 @@ def test_quota_dashboard_reduced_budget(
     assert app.metric[0].value == "20/10"
 
     assert len(app.warning) >= 1
+
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [{}, {"operations": None}],
+)
+def test_quota_dashboard_invalid_payload(
+    quota_response, payload
+):
+    data, get = quota_response
+
+    get.return_value.json.return_value = payload
+
+    app = AppTest.from_string(APP_CODE).run()
+
+    assert not app.exception
+
+    assert any(
+        "invalides ou incompletes" in warning.value
+        for warning in app.warning
+    )
+
+    assert len(app.success) == 0

@@ -3,6 +3,22 @@ from datetime import datetime, timezone
 import pytest
 
 from backend.integration import report_data
+from datetime import datetime, timezone
+
+
+@pytest.fixture(autouse=True)
+def isolated_reporting_configuration(monkeypatch):
+    monkeypatch.setattr(
+        report_data,
+        "get_report_config",
+        lambda: {
+            "min_score": 60,
+            "limit": 10,
+            "lookback_days": 7,
+            "exclude_sent": True,
+        },
+    )
+    monkeypatch.setattr(report_data, "get_sent_article_ids", lambda: set())
 
 
 
@@ -39,7 +55,7 @@ def make_article(article_id, score, analyzed=True):
         "id": article_id,
         "title": f"Article {article_id}",
         "source": "Test RSS",
-        "published": "2026-12-08",
+        "published": "2026-12-08T00:00:00+00:00",
         "url": f"https://example.com/{article_id}",
         "summary": "Resume de test" if analyzed else None,
         "category": "Cybersecurite" if analyzed else None,
@@ -123,6 +139,49 @@ def test_empty_selection(sample_catalog):
 
     assert result["selected_count"] == 0
     assert result["articles"] == []
+
+
+def test_report_rejects_values_above_absolute_limit():
+    for limit in (11, 100):
+        with pytest.raises(ValueError):
+            report_data.prepare_report_data(limit=limit)
+
+
+def test_report_filters_weekly_window_and_normalizes_utc(monkeypatch):
+    now = datetime(2026, 12, 10, 12, tzinfo=timezone.utc)
+    articles = [make_article(1, 90), make_article(2, 80), make_article(3, 70)]
+    articles[0]["published"] = "2026-12-08T15:00:00+03:00"
+    articles[1]["published"] = "2026-12-02T12:00:00Z"
+    articles[2]["published"] = "2026-12-11T00:00:00Z"
+    monkeypatch.setattr(
+        report_data,
+        "get_catalog",
+        lambda: {
+            "total_articles": 3,
+            "analyzed_articles": 3,
+            "articles": articles,
+        },
+    )
+
+    result = report_data.prepare_report_data(now=now)
+
+    assert [article["id"] for article in result["articles"]] == [1]
+    assert result["articles"][0]["published"] == "2026-12-08T12:00:00+00:00"
+
+
+def test_report_excludes_sent_articles(monkeypatch):
+    monkeypatch.setattr(
+        report_data,
+        "get_catalog",
+        lambda: {
+            "total_articles": 1,
+            "analyzed_articles": 1,
+            "articles": [make_article(1, 90)],
+        },
+    )
+    monkeypatch.setattr(report_data, "get_sent_article_ids", lambda: {1})
+
+    assert report_data.prepare_report_data(now=REFERENCE_NOW)["articles"] == []
 
 
 def test_invalid_parameters():
