@@ -1,0 +1,61 @@
+services:
+  backend:
+    image: techwatch-ai:local
+    build:
+      context: .
+      dockerfile: Dockerfile
+    env_file:
+      - .env
+    environment:
+      SQLITE_DB_PATH: /app/data/techwatch.db
+      CHROMA_DB_PATH: /app/data/chroma_db
+      PYTHONPATH: /app
+    command:
+      - python
+      - -m
+      - uvicorn
+      - backend.main:app
+      - --host
+      - 127.0.0.1
+      - --port
+      - "8000"
+    ports:
+      - "127.0.0.1:8501:8501"
+    volumes:
+      - techwatch_data:/app/data
+      - techwatch_reports:/app/backend/reports/generated
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=5)"
+      interval: 15s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    restart: unless-stopped
+
+  frontend:
+    image: techwatch-ai:local
+    network_mode: "service:backend"
+    environment:
+      TECHWATCH_API_URL: http://127.0.0.1:8000/api/ai
+      PYTHONPATH: /app
+    command:
+      - python
+      - -m
+      - streamlit
+      - run
+      - frontend/app.py
+      - --server.address=0.0.0.0
+      - --server.port=8501
+      - --server.headless=true
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  techwatch_data:
+  techwatch_reports:

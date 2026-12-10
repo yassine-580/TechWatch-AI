@@ -1,6 +1,7 @@
 """Gestion de la base SQLite des articles TechWatch AI."""
 
 import logging
+import os
 from pathlib import Path
 from typing import Dict, Iterable, List, Optional
 
@@ -12,7 +13,21 @@ from sqlalchemy.orm import declarative_base, sessionmaker
 
 logger = logging.getLogger(__name__)
 
-DATABASE_PATH = Path(__file__).resolve().parents[2] / "techwatch.db"
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+
+configured_path = os.getenv("SQLITE_DB_PATH", "").strip()
+
+DATABASE_PATH = (
+    Path(configured_path).expanduser()
+    if configured_path
+    else PROJECT_ROOT / "techwatch.db"
+)
+
+if not DATABASE_PATH.is_absolute():
+    DATABASE_PATH = PROJECT_ROOT / DATABASE_PATH
+
+DATABASE_PATH = DATABASE_PATH.resolve()
+DATABASE_PATH.parent.mkdir(parents=True, exist_ok=True)
 DATABASE_URL = URL.create("sqlite", database=str(DATABASE_PATH))
 
 engine = create_engine(
