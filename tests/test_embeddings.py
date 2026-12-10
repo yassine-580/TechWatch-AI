@@ -1,4 +1,4 @@
-﻿import pytest
+import pytest
 
 from unittest.mock import Mock
 
@@ -60,3 +60,18 @@ def test_empty_vector():
 
     with pytest.raises(RuntimeError):
         service.embed("Article de test")
+
+
+
+@pytest.fixture(autouse=True)
+def isolate_daily_budget(monkeypatch):
+
+    monkeypatch.setattr(
+        "backend.ai.gemini.reserve_call",
+        lambda operation: None
+    )
+
+    monkeypatch.setattr(
+        "backend.ai.embeddings.reserve_call",
+        lambda operation: None
+    )

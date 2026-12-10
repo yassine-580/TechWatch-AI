@@ -1,4 +1,4 @@
-﻿import logging
+import logging
 from threading import Lock
 
 from backend.database.database import (
@@ -13,7 +13,10 @@ from backend.database.analysis_store import (
 )
 
 from backend.ai.analyzer import ArticleAnalyzer
-from backend.ai.exceptions import GeminiQuotaExceeded
+from backend.ai.exceptions import (
+    GeminiQuotaExceeded,
+    GeminiBudgetExceeded
+)
 from backend.rag.vector_store import VectorStore
 
 
@@ -49,7 +52,9 @@ class ArticlePipeline:
             "skipped": 0,
             "failed": 0,
             "quota_exceeded": False,
-            "quota_operation": None
+            "quota_operation": None,
+            "budget_exceeded": False,
+            "budget_operation": None
         }
 
         for article in articles:
@@ -85,6 +90,19 @@ class ArticlePipeline:
 
                         result["skipped"] += 1
                         continue
+
+            except GeminiBudgetExceeded as exc:
+
+                result["processed"] += 1
+                result["failed"] += 1
+                result["budget_exceeded"] = True
+                result["budget_operation"] = exc.operation
+
+                logger.warning(
+                    "Cycle IA interrompu : budget journalier atteint."
+                )
+
+                break
 
             except GeminiQuotaExceeded as exc:
 
@@ -143,6 +161,18 @@ class ArticlePipeline:
                 mark_indexed(article.id)
 
                 result["indexed"] += 1
+
+            except GeminiBudgetExceeded as exc:
+
+                result["failed"] += 1
+                result["budget_exceeded"] = True
+                result["budget_operation"] = exc.operation
+
+                logger.warning(
+                    "Cycle IA interrompu : budget journalier atteint."
+                )
+
+                break
 
             except GeminiQuotaExceeded as exc:
 

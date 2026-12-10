@@ -1,4 +1,4 @@
-﻿import os
+import os
 import logging
 
 from dotenv import load_dotenv
@@ -6,6 +6,7 @@ from google import genai
 from google.genai import errors
 
 from backend.ai.exceptions import GeminiQuotaExceeded
+from backend.ai.quota_budget import reserve_call
 
 
 load_dotenv()
@@ -37,6 +38,8 @@ class EmbeddingService:
             )
 
         try:
+
+            reserve_call("embed")
 
             response = self.client.models.embed_content(
                 model=self.model,

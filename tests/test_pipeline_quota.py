@@ -237,3 +237,51 @@ def test_success_without_quota_error(dependencies):
     assert result["failed"] == 0
     assert result["quota_exceeded"] is False
     assert result["quota_operation"] is None
+
+
+@pytest.mark.parametrize(
+    "operation",
+    ["generate_text", "embed"]
+)
+def test_stop_on_daily_budget(dependencies, operation):
+
+    from backend.ai.exceptions import GeminiBudgetExceeded
+
+    analyzer, store, saved = dependencies
+
+    if operation == "generate_text":
+
+        analyzer.analyze.side_effect = (
+            GeminiBudgetExceeded(operation)
+        )
+
+    else:
+
+        store.add_article.side_effect = (
+            GeminiBudgetExceeded(operation)
+        )
+
+    result = pipeline.ArticlePipeline(
+        analyzer, store
+    ).run()
+
+    assert result["processed"] == 1
+    assert result["failed"] == 1
+    assert result["budget_exceeded"] is True
+    assert result["budget_operation"] == operation
+    assert result["quota_exceeded"] is False
+
+    assert analyzer.analyze.call_count == 1
+
+
+def test_budget_available(dependencies):
+
+    analyzer, store, saved = dependencies
+
+    result = pipeline.ArticlePipeline(
+        analyzer, store
+    ).run()
+
+    assert result["budget_exceeded"] is False
+    assert result["budget_operation"] is None
+    assert result["indexed"] == 3

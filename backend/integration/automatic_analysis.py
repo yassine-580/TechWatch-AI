@@ -1,9 +1,10 @@
-﻿import logging
+import logging
 import os
 
 from dotenv import load_dotenv
 
 from backend.integration.pipeline import ArticlePipeline
+from backend.ai.quota_budget import get_daily_usage
 from backend.ai.quota_guard import (
     get_active_blocks,
     block_operation
@@ -50,8 +51,42 @@ def run_automatic_analysis(pipeline=None):
             "failed": 0,
             "quota_exceeded": True,
             "quota_operation": None,
+            "budget_exceeded": False,
+            "budget_operation": None,
+            "budget_blocked_operations": [],
             "cooldown_active": True,
             "blocked_operations": active_blocks
+        }
+
+    usage = get_daily_usage()
+
+    exhausted_operations = [
+        operation
+        for operation, details
+        in usage["operations"].items()
+        if details["remaining"] == 0
+    ]
+
+    if exhausted_operations:
+
+        logger.warning(
+            "Cycle IA reporte : budget journalier epuise."
+        )
+
+        return {
+            "total_articles": None,
+            "processed": 0,
+            "analyzed": 0,
+            "indexed": 0,
+            "skipped": 0,
+            "failed": 0,
+            "quota_exceeded": False,
+            "quota_operation": None,
+            "budget_exceeded": True,
+            "budget_operation": exhausted_operations[0],
+            "cooldown_active": False,
+            "blocked_operations": {},
+            "budget_blocked_operations": exhausted_operations
         }
 
     logger.info(
@@ -63,6 +98,16 @@ def run_automatic_analysis(pipeline=None):
         pipeline = ArticlePipeline()
 
     result = pipeline.run(limit=limit)
+
+    result.setdefault("budget_exceeded", False)
+    result.setdefault("budget_operation", None)
+
+    result["budget_blocked_operations"] = (
+        [result["budget_operation"]]
+        if result["budget_exceeded"]
+        and result["budget_operation"]
+        else []
+    )
 
     result["cooldown_active"] = False
     result["blocked_operations"] = {}

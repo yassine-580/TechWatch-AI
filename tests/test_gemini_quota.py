@@ -1,4 +1,4 @@
-﻿from unittest.mock import Mock, patch
+from unittest.mock import Mock, patch
 
 import pytest
 
@@ -136,3 +136,18 @@ def test_quota_exception_operation():
     assert isinstance(error, RuntimeError)
 
     assert "generate_text" in str(error)
+
+
+
+@pytest.fixture(autouse=True)
+def isolate_daily_budget(monkeypatch):
+
+    monkeypatch.setattr(
+        "backend.ai.gemini.reserve_call",
+        lambda operation: None
+    )
+
+    monkeypatch.setattr(
+        "backend.ai.embeddings.reserve_call",
+        lambda operation: None
+    )

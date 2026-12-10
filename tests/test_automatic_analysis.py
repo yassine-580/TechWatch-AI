@@ -1,4 +1,4 @@
-﻿from unittest.mock import Mock
+from unittest.mock import Mock
 
 import pytest
 
@@ -94,4 +94,26 @@ def isolate_quota_guard(monkeypatch):
         automatic_analysis,
         "get_active_blocks",
         lambda: {}
+    )
+
+
+
+@pytest.fixture(autouse=True)
+def isolate_daily_usage(monkeypatch):
+
+    from backend.integration import automatic_analysis
+
+    monkeypatch.setattr(
+        automatic_analysis,
+        "get_daily_usage",
+        lambda: {
+            "operations": {
+                "generate_text": {
+                    "remaining": 100
+                },
+                "embed": {
+                    "remaining": 100
+                }
+            }
+        }
     )

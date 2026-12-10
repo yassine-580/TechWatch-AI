@@ -1,4 +1,4 @@
-﻿import pytest
+import pytest
 from unittest.mock import Mock, patch
 from google.genai import errors
 from backend.ai.gemini import GeminiService
@@ -58,3 +58,18 @@ def test_retry_limit():
             service.generate_text("Test")
 
     assert generate.call_count == 3
+
+
+
+@pytest.fixture(autouse=True)
+def isolate_daily_budget(monkeypatch):
+
+    monkeypatch.setattr(
+        "backend.ai.gemini.reserve_call",
+        lambda operation: None
+    )
+
+    monkeypatch.setattr(
+        "backend.ai.embeddings.reserve_call",
+        lambda operation: None
+    )

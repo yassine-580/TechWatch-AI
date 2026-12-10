@@ -1,4 +1,4 @@
-﻿import os
+import os
 import time
 import logging
 
@@ -7,6 +7,7 @@ from google import genai
 from google.genai import errors
 
 from backend.ai.exceptions import GeminiQuotaExceeded
+from backend.ai.quota_budget import reserve_call
 
 
 load_dotenv()
@@ -42,6 +43,8 @@ class GeminiService:
         for attempt in range(max_attempts):
 
             try:
+
+                reserve_call("generate_text")
 
                 response = self.client.models.generate_content(
                     model=self.model,

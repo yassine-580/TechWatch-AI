@@ -1,4 +1,4 @@
-﻿from unittest.mock import Mock
+from unittest.mock import Mock
 
 import pytest
 
@@ -193,3 +193,25 @@ def test_block_does_not_create_pipeline(
     assert result["cooldown_active"] is True
 
     constructor.assert_not_called()
+
+
+
+@pytest.fixture(autouse=True)
+def isolate_daily_usage(monkeypatch):
+
+    from backend.integration import automatic_analysis
+
+    monkeypatch.setattr(
+        automatic_analysis,
+        "get_daily_usage",
+        lambda: {
+            "operations": {
+                "generate_text": {
+                    "remaining": 100
+                },
+                "embed": {
+                    "remaining": 100
+                }
+            }
+        }
+    )
