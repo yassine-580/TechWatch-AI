@@ -691,3 +691,50 @@ des scénarios testés dans les deux environnements.
 L'intégration du bulletin hebdomadaire complet
 et l'automatisation de bout en bout constituent
 les prochaines étapes de validation.
+
+## Scheduled weekly reporting integration test
+
+Test file:
+
+    tests/test_weekly_report.py
+
+Test function:
+
+    test_real_weekly_scheduler_executes_complete_report
+
+This integration test verifies:
+
+- FastAPI lifespan startup and shutdown.
+- Real APScheduler startup.
+- Registration of the weekly UTC CronTrigger.
+- Execution at an accelerated scheduled date.
+- Selection of two eligible synthetic articles.
+- Real generation of the PDF attachment.
+- SMTP message construction and simulated transmission.
+- Persistence of sent article identifiers in SQLite.
+- Exclusion of previously sent articles.
+- Independence from RSS collection and AI analysis.
+- Clean scheduler shutdown.
+
+The test uses temporary application data and does not
+contact Gemini or an external SMTP server.
+
+### Repeated regression validation
+
+| Environment | Run 1 | Run 2 | Tests passed |
+|---|---:|---:|---:|
+| Windows | 55.03 s | 58.45 s | 402 |
+| Docker Linux | 61.34 s | 51.08 s | 402 |
+
+All four complete test executions passed without failure.
+
+The targeted reporting and scheduler suite passed
+138 tests in 23.40 seconds.
+
+The individual scheduled reporting integration test
+passed in 11.06 seconds.
+
+The Linux tests ran without external network access,
+production volumes, or injected credentials.
+
+These results were obtained on December 10, 2026.

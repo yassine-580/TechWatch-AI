@@ -1035,3 +1035,28 @@ container exit with code 0.
 
 See [Vector consistency and runtime hardening](docs/vector_consistency.md)
 for the complete experimental results and limitations.
+
+## Scheduled weekly reporting validation
+
+The weekly reporting workflow was validated through the
+real FastAPI lifespan and APScheduler execution engine.
+
+The integration test uses temporary SQLite storage,
+synthetic articles, real PDF generation, and a mocked
+SMTP transport.
+
+The complete regression suite was executed twice in
+each environment on December 10, 2026.
+
+| Environment | Run | Passed | Failed | Duration |
+|---|---:|---:|---:|---:|
+| Windows | 1 | 402 | 0 | 55.03 s |
+| Windows | 2 | 402 | 0 | 58.45 s |
+| Docker Linux | 1 | 402 | 0 | 61.34 s |
+| Docker Linux | 2 | 402 | 0 | 51.08 s |
+
+The targeted reporting and scheduler suite also passed
+138 tests in 23.40 seconds.
+
+See [Weekly reporting](docs/weekly-reporting.md) for
+the validation procedure and remaining limitations.

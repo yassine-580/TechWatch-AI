@@ -238,3 +238,202 @@ def test_concurrent_run_is_rejected(report_environment, monkeypatch):
     assert not worker.is_alive()
     assert first_error == []
     assert len(first_result) == 1
+
+
+def test_real_weekly_scheduler_executes_complete_report(
+    report_environment, monkeypatch
+):
+    """Run a scheduled PDF/SMTP/history cycle with isolated storage."""
+
+    import logging
+    import os
+
+    from datetime import timedelta
+    from threading import Event
+    from unittest.mock import Mock
+
+    from apscheduler.events import (
+        EVENT_JOB_EXECUTED,
+        EVENT_JOB_ERROR,
+        EVENT_JOB_MISSED,
+    )
+    from apscheduler.triggers.cron import CronTrigger
+    from fastapi.testclient import TestClient
+
+    from backend import main
+    from backend.automation import scheduler
+
+    config = scheduler.SchedulerConfig(
+        feed_urls=(),
+        interval_minutes=60,
+        report_enabled=True,
+        report_day_of_week="mon",
+        report_hour=8,
+        report_minute=0,
+        ai_auto_analysis_enabled=False,
+    )
+
+    monkeypatch.setattr(
+        scheduler,
+        "get_scheduler_config",
+        lambda: config,
+    )
+
+    ingestion = Mock()
+    analysis = Mock()
+
+    monkeypatch.setattr(
+        scheduler,
+        "collect_and_store_articles",
+        ingestion,
+    )
+
+    monkeypatch.setattr(
+        scheduler,
+        "run_automatic_analysis",
+        analysis,
+    )
+
+    expected = report_data.prepare_report_data()
+
+    expected_ids = tuple(
+        article["id"]
+        for article in expected["articles"]
+    )
+
+    assert len(expected_ids) == 2
+    assert len(expected_ids) <= 10
+
+    assert sent_articles.get_sent_article_ids() == set()
+
+    original_run = weekly_report.run_weekly_report
+
+    process_ids = []
+
+    def run_isolated_report():
+        process_ids.append(os.getpid())
+
+        return original_run(
+            output_dir=report_environment["output_dir"]
+        )
+
+    monkeypatch.setattr(
+        scheduler,
+        "run_weekly_report",
+        run_isolated_report,
+    )
+
+    events = []
+    completed = Event()
+
+    def listener(event):
+        if event.job_id == "weekly_report":
+            events.append(event)
+            completed.set()
+
+    logger = logging.getLogger(
+        "backend.automation.scheduler"
+    )
+
+    previous_level = logger.level
+    previous_parent = logger.parent
+
+    scheduler.stop_scheduler()
+
+    try:
+
+        with TestClient(
+            main.app,
+            client=("127.0.0.1", 50000),
+        ) as client:
+
+            instance = scheduler._scheduler
+
+            assert instance is not None
+            assert instance.running
+
+            job = instance.get_job("weekly_report")
+
+            assert job is not None
+            assert isinstance(job.trigger, CronTrigger)
+
+            assert str(job.trigger.timezone) == "UTC"
+            assert instance.get_job("rss_collection") is None
+
+            instance.add_listener(
+                listener,
+                EVENT_JOB_EXECUTED
+                | EVENT_JOB_ERROR
+                | EVENT_JOB_MISSED,
+            )
+
+            instance.modify_job(
+                "weekly_report",
+                misfire_grace_time=60,
+            )
+
+            instance.reschedule_job(
+                "weekly_report",
+                trigger="date",
+                run_date=(
+                    datetime.now(timezone.utc)
+                    + timedelta(seconds=2)
+                ),
+            )
+
+            assert completed.wait(timeout=30)
+
+            assert len(events) == 1
+
+            assert events[0].code == EVENT_JOB_EXECUTED, (
+                str(getattr(events[0], "exception", None))
+            )
+
+            result = events[0].retval
+
+            assert result.status == "sent"
+            assert result.article_ids == expected_ids
+            assert result.pdf_path.is_file()
+
+            assert result.pdf_path.read_bytes().startswith(
+                b"%PDF-"
+            )
+
+            assert process_ids == [os.getpid()]
+
+            smtp_client = report_environment["smtp_client"]
+
+            smtp_client.send_message.assert_called_once()
+
+            message = smtp_client.send_message.call_args.args[0]
+
+            attachments = list(message.iter_attachments())
+
+            assert len(attachments) == 1
+
+            assert attachments[0].get_payload(
+                decode=True
+            ) == result.pdf_path.read_bytes()
+
+            assert sent_articles.get_sent_article_ids() == set(
+                expected_ids
+            )
+
+            assert report_data.prepare_report_data()[
+                "articles"
+            ] == []
+
+            assert client.get("/health").status_code == 200
+
+            ingestion.assert_not_called()
+            analysis.assert_not_called()
+
+        assert not instance.running
+        assert scheduler._scheduler is None
+
+    finally:
+
+        scheduler.stop_scheduler()
+
+        logger.setLevel(previous_level)
+        logger.parent = previous_parent

@@ -49,3 +49,74 @@ Si le processus s'arrête après que le serveur SMTP a accepté le message, mais
 Si l'enregistrement de l'historique échoue normalement, le workflow indique que l'e-mail a été envoyé, mais que le bulletin reste incomplet, au lieu de signaler un succès total.
 
 Pour éliminer cette fenêtre de risque, il faudrait mettre en place un mécanisme d'idempotence fourni par le prestataire d'envoi ou un système de boîte d'envoi persistante (*transactional outbox*).
+
+## Scheduled workflow integration validation
+
+The real FastAPI lifespan starts APScheduler and
+registers the weekly reporting job using a UTC
+CronTrigger.
+
+The integration test replaces the initial trigger
+with a nearby date trigger to exercise the complete
+reporting workflow without waiting for a weekly
+production deadline.
+
+```mermaid
+flowchart TD
+    API[FastAPI lifespan] --> SCH[APScheduler]
+    SCH --> SEL[Select eligible articles]
+    SEL --> PDF[Generate real PDF]
+    PDF --> SMTP[Mocked SMTP transport]
+    SMTP --> SQL[(Temporary SQLite history)]
+    SQL --> CHECK[Verify exclusion of sent articles]
+    CHECK --> STOP[Stop scheduler]
+```
+
+The integration test confirms that:
+
+- The reporting job is registered.
+- The scheduled job executes successfully.
+- Two synthetic articles are selected.
+- A real PDF file is generated.
+- The email attachment matches the generated PDF.
+- Sent article identifiers are persisted.
+- Previously sent articles are excluded.
+- RSS collection and AI analysis are not required.
+- The scheduler stops cleanly.
+
+### Validation results
+
+| Validation | Result |
+|---|---|
+| Individual integration test | 1 passed |
+| Targeted reporting and scheduler suite | 138 passed |
+| Complete Windows suite | 402 passed twice |
+| Complete Docker Linux suite | 402 passed twice |
+
+A real SMTP transmission was separately reported
+as successful by the reporting contributor on
+December 10, 2026.
+
+The automated integration test does not send an
+external email.
+
+### Remaining limitations
+
+The accelerated execution validates the real scheduler
+engine and reporting workflow, but it does not constitute
+a natural weekly production deadline execution.
+
+SMTP acceptance does not guarantee final delivery to
+the recipient inbox.
+
+If SMTP accepts a message but history persistence fails,
+the email transmission and SQLite transaction cannot be
+rolled back atomically.
+
+The reported 132-page PDF still requires inspection
+to establish its generation conditions and verify
+whether it corresponds to the weekly selection workflow.
+
+The weekly selection is limited to ten articles and
+uses stored summaries instead of automatically including
+raw RSS content.
