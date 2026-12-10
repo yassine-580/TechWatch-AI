@@ -8,6 +8,10 @@ from google.genai import errors
 
 from backend.ai.exceptions import GeminiQuotaExceeded
 from backend.ai.quota_budget import reserve_call
+from backend.ai.quota_guard import (
+    ensure_operation_available,
+    block_operation
+)
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -47,6 +51,7 @@ class EmbeddingService:
 
         try:
 
+            ensure_operation_available("embed")
             reserve_call("embed")
 
             response = self.client.models.embed_content(
@@ -61,6 +66,8 @@ class EmbeddingService:
                 logger.warning(
                     "Limite Gemini atteinte pendant la vectorisation."
                 )
+
+                block_operation("embed")
 
                 raise GeminiQuotaExceeded(
                     operation="embed"

@@ -9,6 +9,10 @@ from google.genai import errors
 
 from backend.ai.exceptions import GeminiQuotaExceeded
 from backend.ai.quota_budget import reserve_call
+from backend.ai.quota_guard import (
+    ensure_operation_available,
+    block_operation
+)
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -52,6 +56,7 @@ class GeminiService:
 
             try:
 
+                ensure_operation_available("generate_text")
                 reserve_call("generate_text")
 
                 response = self.client.models.generate_content(
@@ -73,6 +78,8 @@ class GeminiService:
                     logger.warning(
                         "Limite Gemini atteinte pendant la generation."
                     )
+
+                    block_operation("generate_text")
 
                     raise GeminiQuotaExceeded(
                         operation="generate_text"

@@ -20,3 +20,13 @@ class GeminiBudgetExceeded(RuntimeError):
         super().__init__(
             f"Daily Gemini budget exhausted: {operation}"
         )
+
+
+class GeminiCooldownActive(GeminiQuotaExceeded):
+    """Raised when an operation is temporarily blocked."""
+
+    def __init__(self, operation, blocked_until):
+
+        self.blocked_until = blocked_until
+
+        super().__init__(operation=operation)

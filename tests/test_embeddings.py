@@ -75,3 +75,23 @@ def isolate_daily_budget(monkeypatch):
         "backend.ai.embeddings.reserve_call",
         lambda operation: None
     )
+
+
+
+@pytest.fixture(autouse=True)
+def isolate_cooldown(monkeypatch):
+
+    for module in (
+        "backend.ai.gemini",
+        "backend.ai.embeddings"
+    ):
+
+        monkeypatch.setattr(
+            f"{module}.ensure_operation_available",
+            lambda operation: None
+        )
+
+        monkeypatch.setattr(
+            f"{module}.block_operation",
+            lambda operation: "2026-12-10T18:00:00+00:00"
+        )

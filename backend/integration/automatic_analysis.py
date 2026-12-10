@@ -119,9 +119,15 @@ def run_automatic_analysis(pipeline=None):
             or "unknown"
         )
 
-        blocked_until = block_operation(
-            operation
-        )
+        active_blocks = get_active_blocks()
+
+        blocked_until = active_blocks.get(operation)
+
+        if blocked_until is None:
+
+            blocked_until = block_operation(
+                operation
+            )
 
         result["cooldown_active"] = True
 

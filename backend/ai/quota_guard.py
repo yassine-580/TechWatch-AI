@@ -112,3 +112,17 @@ def get_active_blocks(now=None):
                 state.blocked_until
             ) > now
         }
+
+
+def ensure_operation_available(operation, now=None):
+
+    from backend.ai.exceptions import GeminiCooldownActive
+
+    blocks = get_active_blocks(now=now)
+
+    if operation in blocks:
+
+        raise GeminiCooldownActive(
+            operation=operation,
+            blocked_until=blocks[operation]
+        )
