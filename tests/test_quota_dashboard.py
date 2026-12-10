@@ -72,7 +72,7 @@ def test_quota_dashboard_success(quota_response):
     assert metrics["Blocages actifs"] == "0"
 
     assert app.success[0].value == (
-        "Analyse automatique autorisee."
+        "Budget disponible pour l'analyse automatique."
     )
 
     get.assert_called_once_with(

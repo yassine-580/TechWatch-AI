@@ -538,7 +538,7 @@ python -m pip check
 ### 3. Démarrer FastAPI
 
 ```powershell
-python -m uvicorn backend.main:app --host 127.0.0.1 --port 8000
+python -m uvicorn backend.main:app --host 127.0.0.1 --port 8000 --workers 1
 ```
 
 Documentation interactive :
@@ -997,3 +997,41 @@ periodiques reels restent a effectuer.
 
 
 See [Automatic AI analysis](docs/automatic_analysis.md).
+
+## Runtime consistency and deployment constraints
+
+TechWatch AI uses a single Uvicorn worker for its embedded
+persistent ChromaDB deployment.
+
+The FastAPI API and APScheduler share the same backend
+process. Independent processes must not write to the same
+active vector database directory.
+
+The supplied Dockerfile and Docker Compose configuration
+explicitly enforce `--workers 1`.
+
+Gemini budget availability does not indicate that
+scheduled AI analysis is enabled.
+
+See [Vector consistency and runtime hardening](docs/vector_consistency.md)
+for experimental results, regression tests, operational
+constraints, and recovery procedures.
+
+### Runtime hardening validation
+
+The updated regression suite was validated on December 10, 2026.
+
+| Environment | Python | Passed | Failed | Duration |
+|---|---|---:|---:|---:|
+| Windows | 3.11.9 | 401 | 0 | 40.60 s |
+| Docker Linux | 3.11.18 | 401 | 0 | 57.51 s |
+
+The eight additional regression tests cover same-process
+vector consistency and the FastAPI scheduler lifecycle.
+
+An isolated Docker runtime validation also confirmed
+scheduler startup and shutdown logging and a clean
+container exit with code 0.
+
+See [Vector consistency and runtime hardening](docs/vector_consistency.md)
+for the complete experimental results and limitations.

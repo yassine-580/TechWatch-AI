@@ -1,6 +1,7 @@
 ﻿"""Point d'entree de l'API FastAPI TechWatch AI."""
 
 import asyncio
+import logging
 from contextlib import asynccontextmanager
 from typing import AsyncIterator, Dict
 
@@ -11,9 +12,24 @@ from backend.api.routes import router
 from backend.api.ai_routes import router as ai_router
 
 
+def configure_scheduler_logging() -> None:
+    """Expose scheduler lifecycle logs through Uvicorn."""
+    scheduler_logger = logging.getLogger(
+        "backend.automation.scheduler"
+    )
+
+    uvicorn_logger = logging.getLogger("uvicorn.error")
+
+    if uvicorn_logger.hasHandlers():
+        scheduler_logger.parent = uvicorn_logger
+
+    scheduler_logger.setLevel(logging.INFO)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     """Demarre le planificateur avec l'API et l'arrete a sa fermeture."""
+    configure_scheduler_logging()
     try:
         start_scheduler()
         yield

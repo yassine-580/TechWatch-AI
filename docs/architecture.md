@@ -622,3 +622,25 @@ La validation Docker finale reste a effectuer.
 
 
 See [Automatic AI analysis](automatic_analysis.md).
+
+## Single-process vector storage architecture
+
+The supported embedded ChromaDB architecture requires one
+backend worker and one backend replica.
+
+FastAPI request handlers and APScheduler background jobs
+share the same Python process.
+
+The scheduler is started and stopped through the FastAPI
+lifespan. Its operational messages are configured at INFO
+level during application startup.
+
+Direct cross-process writes to the active persistent
+ChromaDB directory are outside the supported architecture.
+
+A successful same-process integration experiment validated
+immediate indexing, semantic search, and RAG retrieval
+without restarting the backend.
+
+See [Vector consistency and runtime hardening](vector_consistency.md)
+for the detailed experimental evidence and limitations.

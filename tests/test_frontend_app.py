@@ -322,6 +322,6 @@ def test_dashboard_preserves_gemini_quota_monitoring(monkeypatch):
     assert metrics["Blocages actifs"] == "0"
 
     assert any(
-        "Analyse automatique autorisee" in item.value
+        "Budget disponible pour l'analyse automatique." == item.value
         for item in at.success
     )

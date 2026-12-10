@@ -170,7 +170,7 @@ dans la version de référence.
 Le service backend exécute :
 
 ```text
-python -m uvicorn backend.main:app
+python -m uvicorn backend.main:app --workers 1
 ```
 
 Uvicorn écoute sur :

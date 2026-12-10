@@ -23,4 +23,4 @@ RUN mkdir -p /app/data \
 
 EXPOSE 8000 8501
 
-CMD ["python", "-m", "uvicorn", "backend.main:app", "--host", "127.0.0.1", "--port", "8000"]
+CMD ["python", "-m", "uvicorn", "backend.main:app", "--host", "127.0.0.1", "--port", "8000", "--workers", "1"]

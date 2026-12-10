@@ -203,13 +203,13 @@ def show_quota_dashboard(api_url):
     if quota["automatic_analysis_available"]:
 
         st.success(
-            "Analyse automatique autorisee."
+            "Budget disponible pour l'analyse automatique."
         )
 
     else:
 
         st.info(
-            "Le prochain cycle automatique sera reporte."
+            "Analyse automatique temporairement indisponible en raison des limites Gemini."
         )
 
     st.caption(
