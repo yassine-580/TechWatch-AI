@@ -83,3 +83,15 @@ def test_automatic_analysis(monkeypatch):
     assert result["analyzed"] == 2
     assert result["indexed"] == 2
     assert result["failed"] == 0
+
+
+@pytest.fixture(autouse=True)
+def isolate_quota_guard(monkeypatch):
+
+    from backend.integration import automatic_analysis
+
+    monkeypatch.setattr(
+        automatic_analysis,
+        "get_active_blocks",
+        lambda: {}
+    )

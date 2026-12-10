@@ -5,12 +5,15 @@ from backend.database.database import (
     initialize_database,
     get_articles
 )
+
 from backend.database.analysis_store import (
     get_analysis,
     save_analysis,
     mark_indexed
 )
+
 from backend.ai.analyzer import ArticleAnalyzer
+from backend.ai.exceptions import GeminiQuotaExceeded
 from backend.rag.vector_store import VectorStore
 
 
@@ -44,7 +47,9 @@ class ArticlePipeline:
             "analyzed": 0,
             "indexed": 0,
             "skipped": 0,
-            "failed": 0
+            "failed": 0,
+            "quota_exceeded": False,
+            "quota_operation": None
         }
 
         for article in articles:
@@ -56,6 +61,7 @@ class ArticlePipeline:
             content = (article.content or "").strip()
 
             if not title or not content:
+
                 result["skipped"] += 1
                 continue
 
@@ -76,8 +82,22 @@ class ArticlePipeline:
                     )
 
                     if existing["ids"]:
+
                         result["skipped"] += 1
                         continue
+
+            except GeminiQuotaExceeded as exc:
+
+                result["processed"] += 1
+                result["failed"] += 1
+                result["quota_exceeded"] = True
+                result["quota_operation"] = exc.operation
+
+                logger.warning(
+                    "Cycle IA interrompu : limite Gemini atteinte."
+                )
+
+                break
 
             except Exception:
 
@@ -123,6 +143,19 @@ class ArticlePipeline:
                 mark_indexed(article.id)
 
                 result["indexed"] += 1
+
+            except GeminiQuotaExceeded as exc:
+
+                result["failed"] += 1
+                result["quota_exceeded"] = True
+                result["quota_operation"] = exc.operation
+
+                logger.warning(
+                    "Cycle IA interrompu sur article %s : limite Gemini atteinte.",
+                    article.id
+                )
+
+                break
 
             except Exception:
 

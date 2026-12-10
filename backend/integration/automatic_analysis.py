@@ -4,6 +4,10 @@ import os
 from dotenv import load_dotenv
 
 from backend.integration.pipeline import ArticlePipeline
+from backend.ai.quota_guard import (
+    get_active_blocks,
+    block_operation
+)
 
 
 logger = logging.getLogger(__name__)
@@ -13,24 +17,13 @@ def get_auto_analysis_limit():
 
     load_dotenv()
 
-    raw_limit = os.getenv(
-        "AI_ANALYSIS_LIMIT", "3"
+    limit = int(
+        os.getenv("AI_ANALYSIS_LIMIT", "3")
     )
 
-    try:
-
-        limit = int(raw_limit)
-
-    except ValueError:
-
-        raise ValueError(
-            "AI_ANALYSIS_LIMIT doit etre un entier."
-        )
-
     if not 1 <= limit <= 100:
-
         raise ValueError(
-            "AI_ANALYSIS_LIMIT doit etre entre 1 et 100."
+            "La limite IA doit etre entre 1 et 100."
         )
 
     return limit
@@ -40,19 +33,64 @@ def run_automatic_analysis(pipeline=None):
 
     limit = get_auto_analysis_limit()
 
+    active_blocks = get_active_blocks()
+
+    if active_blocks:
+
+        logger.warning(
+            "Cycle IA reporte : blocage Gemini actif."
+        )
+
+        return {
+            "total_articles": None,
+            "processed": 0,
+            "analyzed": 0,
+            "indexed": 0,
+            "skipped": 0,
+            "failed": 0,
+            "quota_exceeded": True,
+            "quota_operation": None,
+            "cooldown_active": True,
+            "blocked_operations": active_blocks
+        }
+
     logger.info(
-        "Demarrage du traitement automatique IA : limite=%s",
+        "Demarrage du cycle IA automatique. Limite : %s",
         limit
     )
 
     if pipeline is None:
-
         pipeline = ArticlePipeline()
 
     result = pipeline.run(limit=limit)
 
+    result["cooldown_active"] = False
+    result["blocked_operations"] = {}
+
+    if result.get("quota_exceeded"):
+
+        operation = (
+            result.get("quota_operation")
+            or "unknown"
+        )
+
+        blocked_until = block_operation(
+            operation
+        )
+
+        result["cooldown_active"] = True
+
+        result["blocked_operations"] = {
+            operation: blocked_until
+        }
+
+        logger.warning(
+            "Cycle IA bloque jusqu'au %s",
+            blocked_until
+        )
+
     logger.info(
-        "Traitement IA termine : analyses=%s, indexes=%s, erreurs=%s",
+        "Cycle IA termine : analyses=%s, indexes=%s, echecs=%s",
         result["analyzed"],
         result["indexed"],
         result["failed"]

@@ -6,6 +6,9 @@ from dotenv import load_dotenv
 from google import genai
 from google.genai import errors
 
+from backend.ai.exceptions import GeminiQuotaExceeded
+
+
 load_dotenv()
 
 logger = logging.getLogger(__name__)
@@ -14,6 +17,7 @@ logger = logging.getLogger(__name__)
 class GeminiService:
 
     def __init__(self):
+
         api_key = os.getenv("GEMINI_API_KEY")
 
         if not api_key:
@@ -29,24 +33,39 @@ class GeminiService:
     def generate_text(self, prompt: str) -> str:
 
         if not prompt.strip():
-            raise ValueError("Le prompt ne doit pas etre vide.")
+            raise ValueError(
+                "Le prompt ne doit pas etre vide."
+            )
 
         max_attempts = 3
 
         for attempt in range(max_attempts):
 
             try:
+
                 response = self.client.models.generate_content(
                     model=self.model,
                     contents=prompt
                 )
 
                 if not response.text:
-                    raise RuntimeError("Reponse Gemini vide.")
+                    raise RuntimeError(
+                        "Reponse Gemini vide."
+                    )
 
                 return response.text.strip()
 
-            except errors.ServerError as exc:
+            except errors.APIError as exc:
+
+                if exc.code == 429:
+
+                    logger.warning(
+                        "Limite Gemini atteinte pendant la generation."
+                    )
+
+                    raise GeminiQuotaExceeded(
+                        operation="generate_text"
+                    ) from exc
 
                 if exc.code not in (500, 502, 503, 504):
                     raise

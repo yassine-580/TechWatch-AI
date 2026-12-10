@@ -1,9 +1,16 @@
 ﻿import os
+import logging
 
 from dotenv import load_dotenv
 from google import genai
+from google.genai import errors
+
+from backend.ai.exceptions import GeminiQuotaExceeded
+
 
 load_dotenv()
+
+logger = logging.getLogger(__name__)
 
 
 class EmbeddingService:
@@ -25,15 +32,35 @@ class EmbeddingService:
     def embed(self, text: str) -> list[float]:
 
         if not text.strip():
-            raise ValueError("Le texte est obligatoire.")
+            raise ValueError(
+                "Le texte est obligatoire."
+            )
 
-        response = self.client.models.embed_content(
-            model=self.model,
-            contents=text
-        )
+        try:
+
+            response = self.client.models.embed_content(
+                model=self.model,
+                contents=text
+            )
+
+        except errors.APIError as exc:
+
+            if exc.code == 429:
+
+                logger.warning(
+                    "Limite Gemini atteinte pendant la vectorisation."
+                )
+
+                raise GeminiQuotaExceeded(
+                    operation="embed"
+                ) from exc
+
+            raise
 
         if not response.embeddings:
-            raise RuntimeError("Aucun embedding retourne.")
+            raise RuntimeError(
+                "Aucun embedding retourne."
+            )
 
         values = response.embeddings[0].values
 
