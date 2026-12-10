@@ -1,5 +1,4 @@
-from sqlalchemy import inspect
-
+from backend.database.catalog import get_catalog
 from backend.database.analysis_store import save_analysis
 from backend.reports import pdf_generator
 
@@ -11,16 +10,15 @@ def assert_pdf_is_complete(report_path):
     assert pdf_content.rstrip().endswith(b"%%EOF")
 
 
-def test_pdf_generation_initializes_missing_database_and_handles_empty_articles(
+def test_pdf_generation_handles_empty_selected_articles_without_database_access(
     isolated_database, tmp_path
 ):
     output_dir = tmp_path / "pdfs"
     assert not isolated_database.DATABASE_PATH.exists()
 
-    report_path = pdf_generator.generate_pdf_report(output_dir)
+    report_path = pdf_generator.generate_pdf_report([], output_dir)
 
-    assert isolated_database.DATABASE_PATH.exists()
-    assert "articles" in inspect(isolated_database.engine).get_table_names()
+    assert not isolated_database.DATABASE_PATH.exists()
     assert report_path.is_file()
     assert report_path.stat().st_size > 0
     pdf_content = report_path.read_bytes()
@@ -46,8 +44,9 @@ def test_pdf_contains_articles_and_successive_reports_are_unique(
     )
     output_dir = tmp_path / "pdfs"
 
-    first_report = pdf_generator.generate_pdf_report(output_dir)
-    second_report = pdf_generator.generate_pdf_report(output_dir)
+    selected_articles = get_catalog()["articles"]
+    first_report = pdf_generator.generate_pdf_report(selected_articles, output_dir)
+    second_report = pdf_generator.generate_pdf_report(selected_articles, output_dir)
     pdf_content = first_report.read_bytes()
 
     assert first_report != second_report
@@ -94,7 +93,9 @@ def test_pdf_uses_stored_summaries_and_falls_back_to_raw_content(
         },
     )
 
-    report_path = pdf_generator.generate_pdf_report(tmp_path / "pdfs")
+    report_path = pdf_generator.generate_pdf_report(
+        get_catalog()["articles"], tmp_path / "pdfs"
+    )
     pdf_content = report_path.read_bytes()
 
     assert_pdf_is_complete(report_path)
@@ -121,7 +122,9 @@ def test_pdf_renders_articles_with_missing_optional_fields(isolated_database, tm
         ]
     )
 
-    report_path = pdf_generator.generate_pdf_report(tmp_path / "pdfs")
+    report_path = pdf_generator.generate_pdf_report(
+        get_catalog()["articles"], tmp_path / "pdfs"
+    )
     pdf_content = report_path.read_bytes()
 
     assert_pdf_is_complete(report_path)

@@ -1,13 +1,57 @@
 import os
+from datetime import timedelta
+from types import SimpleNamespace
 
 import pytest
 
 from backend.automation import scheduler
 
 
+class FakeScheduler:
+    def __init__(self, **kwargs):
+        self.kwargs = kwargs
+        self.running = False
+        self.jobs = {}
+
+    def add_job(self, func, trigger, **kwargs):
+        args = kwargs.pop("args", ())
+        job_id = kwargs.pop("id")
+        if trigger == "interval":
+            trigger = SimpleNamespace(
+                interval=timedelta(minutes=kwargs.pop("minutes"))
+            )
+        self.jobs[job_id] = SimpleNamespace(
+            func=func, args=args, trigger=trigger, options=kwargs
+        )
+
+    def get_job(self, job_id):
+        return self.jobs.get(job_id)
+
+    def start(self):
+        self.running = True
+
+    def shutdown(self, wait=True):
+        self.running = False
+
+
 @pytest.fixture(autouse=True)
 def stop_scheduler_after_test():
     scheduler.stop_scheduler()
+
+
+@pytest.fixture(autouse=True)
+def isolate_report_schedule_environment(monkeypatch):
+    for name in (
+        "REPORT_MIN_SCORE",
+        "REPORT_MAX_ARTICLES",
+        "REPORT_LOOKBACK_DAYS",
+        "REPORT_EXCLUDE_SENT",
+        "REPORT_SCHEDULE_ENABLED",
+        "REPORT_SCHEDULE_DAY_OF_WEEK",
+        "REPORT_SCHEDULE_HOUR",
+        "REPORT_SCHEDULE_MINUTE",
+    ):
+        monkeypatch.delenv(name, raising=False)
     yield
     scheduler.stop_scheduler()
 
@@ -98,11 +142,10 @@ def test_scheduler_starts_once_runs_mocked_job_and_stops(monkeypatch):
         interval_minutes=60,
     )
     monkeypatch.setattr(scheduler, "get_scheduler_config", lambda: config)
-    scheduler_factory = scheduler.BackgroundScheduler
     created_schedulers = []
 
-    def create_scheduler():
-        instance = scheduler_factory()
+    def create_scheduler(**kwargs):
+        instance = FakeScheduler(**kwargs)
         created_schedulers.append(instance)
         return instance
 
@@ -133,6 +176,52 @@ def test_scheduler_starts_once_runs_mocked_job_and_stops(monkeypatch):
 
     scheduler.stop_scheduler()
     assert not first_scheduler.running
+
+
+def test_weekly_report_schedule_uses_configured_utc_cron(monkeypatch):
+    config = scheduler.SchedulerConfig(
+        feed_urls=(),
+        interval_minutes=60,
+        report_enabled=True,
+        report_day_of_week="fri",
+        report_hour=17,
+        report_minute=35,
+    )
+    monkeypatch.setattr(scheduler, "get_scheduler_config", lambda: config)
+    monkeypatch.setattr(scheduler, "BackgroundScheduler", FakeScheduler)
+
+    instance = scheduler.start_scheduler()
+
+    assert instance.kwargs == {"timezone": "UTC"}
+    job = instance.get_job("weekly_report")
+    assert job is not None
+    assert job.func is scheduler.run_scheduled_weekly_report
+    assert "fri" in str(job.trigger)
+    assert "17" in str(job.trigger)
+    assert "35" in str(job.trigger)
+    assert job.options["max_instances"] == 1
+    assert job.options["coalesce"] is True
+    assert "rss_collection" not in instance.jobs
+
+    scheduler.stop_scheduler()
+
+
+def test_scheduler_config_reads_weekly_frequency_without_loading_dotenv(monkeypatch):
+    monkeypatch.setattr(scheduler, "load_dotenv", lambda *_args: None)
+    monkeypatch.setattr(scheduler, "dotenv_values", lambda *_args: {})
+    monkeypatch.setenv("RSS_FEED_URLS", "")
+    monkeypatch.setenv("RSS_COLLECTION_INTERVAL_MINUTES", "60")
+    monkeypatch.setenv("REPORT_SCHEDULE_ENABLED", "true")
+    monkeypatch.setenv("REPORT_SCHEDULE_DAY_OF_WEEK", "wed")
+    monkeypatch.setenv("REPORT_SCHEDULE_HOUR", "6")
+    monkeypatch.setenv("REPORT_SCHEDULE_MINUTE", "15")
+
+    config = scheduler.get_scheduler_config()
+
+    assert config.report_enabled is True
+    assert config.report_day_of_week == "wed"
+    assert config.report_hour == 6
+    assert config.report_minute == 15
 
 
 def test_scheduled_collection_logs_and_reraises_ingestion_errors(

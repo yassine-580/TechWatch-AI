@@ -28,14 +28,15 @@ SMTP.
    sources.
 5. Streamlit appelle les endpoints FastAPI pour le tableau de bord, le
    catalogue, l'analyse, la recherche sémantique et le chat.
-6. Le générateur PDF lit le catalogue SQLite. Le service e-mail peut joindre
-   un rapport PDF et l'envoyer via SMTP.
+6. Le workflow de bulletin sélectionne les articles éligibles dans SQLite,
+   génère un PDF, l'envoie par SMTP et enregistre les articles envoyés après
+   confirmation SMTP.
 
-Le scheduler automatise **la collecte RSS uniquement**. Le pipeline IA est
-déclenché par l'endpoint `/api/ai/process` ou par le service
-`run_automatic_analysis()` appelé explicitement; il n'est pas planifié par
-APScheduler. La génération PDF et l'envoi d'e-mail ne sont pas des tâches
-planifiées ni des endpoints HTTP.
+APScheduler planifie la collecte RSS et, si `REPORT_SCHEDULE_ENABLED=true`,
+le workflow de bulletin hebdomadaire. Le pipeline IA est déclenché par
+l'endpoint `/api/ai/process` ou par le service `run_automatic_analysis()`
+appelé explicitement; il n'est pas planifié par APScheduler. Le PDF et l'e-mail
+ne sont pas exposés par une route HTTP ou une action Streamlit.
 
 ## Technologies
 
@@ -62,14 +63,15 @@ TechWatch-AI/
 │   ├── api/                # Routes RSS/articles et routes IA
 │   ├── automation/         # Scheduler RSS
 │   ├── collection/         # Collecteur RSS et ingestion
-│   ├── database/           # SQLite, analyses et catalogue
-│   ├── integration/        # Pipeline d'analyse et orchestration
+│   ├── database/           # SQLite, analyses, catalogue et historique d'envoi
+│   ├── integration/        # Pipeline IA et workflow de bulletin
 │   ├── rag/                # ChromaDB, recherche et RAG
 │   ├── reports/            # Génération PDF et envoi e-mail
 │   ├── demo_api.py         # Application de démonstration distincte
 │   └── main.py             # Application FastAPI principale
 ├── frontend/               # Application Streamlit et ses vues
 ├── tests/                  # Tests automatisés
+├── docs/                   # Références API, architecture et bulletins
 ├── .streamlit/             # Configuration de présentation Streamlit
 ├── .env.example            # Modèle des variables d'environnement
 ├── requirements.txt
@@ -120,11 +122,25 @@ L'application charge `.env`, pas `.env.example`.
 | `SMTP_SENDER` | Adresse e-mail de l'expéditeur. |
 | `SMTP_PASSWORD` | Mot de passe SMTP; ne jamais le partager ni le committer. |
 | `SMTP_RECIPIENT` | Adresse e-mail destinataire du rapport. |
+| `REPORT_MIN_SCORE` | Score minimal des articles du bulletin; valeur du modèle : `60`. |
+| `REPORT_MAX_ARTICLES` | Nombre maximal d'articles; valeur du modèle : `10`. |
+| `REPORT_LOOKBACK_DAYS` | Période de sélection; valeur du modèle : `7` jours. |
+| `REPORT_EXCLUDE_SENT` | Exclut les articles déjà envoyés; valeur du modèle : `true`. |
+| `REPORT_SCHEDULE_ENABLED` | Active l'envoi planifié; valeur du modèle : `false`. |
+| `REPORT_SCHEDULE_DAY_OF_WEEK` | Jour d'envoi UTC (`mon`–`sun`); valeur du modèle : `mon`. |
+| `REPORT_SCHEDULE_HOUR` | Heure UTC du bulletin; valeur du modèle : `8`. |
+| `REPORT_SCHEDULE_MINUTE` | Minute UTC du bulletin; valeur du modèle : `0`. |
 
 Si `RSS_FEED_URLS` est absent ou vide, FastAPI peut démarrer, mais le scheduler
 ne planifie pas de collecte. Le premier déclenchement périodique intervient
 après l'intervalle configuré. L'endpoint `/api/ingest` n'accepte que des URL
 présentes dans la configuration RSS.
+
+Le bulletin hebdomadaire est désactivé par défaut. Pour l'activer, renseignez
+`REPORT_SCHEDULE_ENABLED=true` et configurez le serveur SMTP. L'horaire par
+défaut est le lundi à 08:00 UTC. Seuls les articles analysés, dans la période
+configurée et au score suffisant sont sélectionnés; un rapport vide n'envoie
+aucun e-mail. Voir [docs/weekly-reporting.md](docs/weekly-reporting.md).
 
 SQLite est stockée dans `techwatch.db` à la racine du dépôt. Le chemin ChromaDB
 par défaut est `data/chroma_db` (résolu depuis la racine). Les rapports PDF
@@ -141,6 +157,9 @@ Lancez l'API depuis la racine du dépôt :
 La documentation interactive FastAPI est disponible à
 `http://127.0.0.1:8000/docs`. Le scheduler RSS démarre avec le `lifespan` si
 des flux sont configurés et s'arrête à la fermeture de l'application.
+APScheduler s'exécute dans le processus FastAPI : en déploiement, utilisez un
+seul worker et une seule réplique, sinon chaque processus créerait son propre
+planificateur et pourrait déclencher des collectes ou rapports en double.
 
 Dans un second terminal, lancez Streamlit :
 
@@ -190,16 +209,17 @@ entraîner des coûts. Les tests ne contactent pas Gemini.
 
 ## Rapports PDF et e-mails
 
-`generate_pdf_report()` crée un nouveau fichier PDF dans
-`backend/reports/generated/` sans remplacer les rapports existants. Le rapport
-reprend les articles du catalogue SQLite, leurs métadonnées et leur résumé
-lorsqu'il existe; sinon, il utilise le contenu RSS.
+`generate_pdf_report(articles, output_dir=None)` crée un nouveau fichier PDF
+dans `backend/reports/generated/` sans remplacer les rapports existants. Il
+utilise la liste d'articles fournie et inclut les métadonnées, un résumé
+disponible ou le contenu de l'article.
 
-`send_report_email()` génère un rapport et l'envoie comme pièce jointe avec un
-message texte via SMTP/STARTTLS. Il requiert les paramètres SMTP de `.env`,
-utilise un délai d'attente et n'est appelé automatiquement ni par une route
-API ni par APScheduler. Les tests SMTP sont simulés; aucun e-mail réel n'est
-envoyé par les tests.
+`send_report_email(pdf_path)` envoie le PDF fourni en pièce jointe via
+SMTP/STARTTLS. Le workflow `run_weekly_report()` prépare la sélection, génère
+le PDF, l'envoie puis enregistre les articles envoyés. L'appel planifié est
+désactivé par défaut et peut être activé avec `REPORT_SCHEDULE_ENABLED`.
+L'envoi exige une configuration SMTP valide. Les tests SMTP sont simulés;
+aucun e-mail réel n'est envoyé par les tests.
 
 ## Tests
 
@@ -214,5 +234,20 @@ Les tests couvrent notamment les routes FastAPI, le scheduler, la collecte RSS,
 SQLite, le pipeline IA/RAG, les rapports PDF et l'envoi SMTP simulé. Ils
 utilisent des mocks et des ressources temporaires; ils ne lancent pas de
 collecte RSS réelle, d'appel Gemini ou d'envoi d'e-mail. Dernière validation
-complète consignée : **131 tests réussis, 0 échoué, 0 ignoré**; un avertissement
-de dépréciation provenait de ChromaDB.
+complète : **171 tests réussis, 0 échoué**; un avertissement de dépréciation
+provient de ChromaDB.
+
+## Documentation détaillée
+
+- [Référence de l'API](docs/api.md)
+- [Architecture et flux de données](docs/architecture.md)
+- [Workflow du bulletin hebdomadaire](docs/weekly-reporting.md)
+
+## Docker et déploiement
+
+Le dépôt ne fournit actuellement aucun `Dockerfile`, fichier Compose ou
+`.dockerignore`; l'application n'est donc pas livrée avec un déploiement
+conteneur prêt à l'emploi. Pour toute exécution de production, APScheduler
+étant intégré au processus FastAPI, utilisez un seul worker et une seule
+réplique, sauf si le scheduler est déplacé vers un service dédié. Ne publiez
+pas l'API ou Streamlit sur Internet sans ajouter une authentification adaptée.
