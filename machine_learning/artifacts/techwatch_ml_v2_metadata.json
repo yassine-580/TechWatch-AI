@@ -1,0 +1,51 @@
+{
+  "model_version": "v2",
+  "selected_model": "Logistic Regression",
+  "sklearn_version": "1.9.1",
+  "categories": [
+    "Intelligence artificielle",
+    "Cybersecurite",
+    "Cloud Computing",
+    "Developpement logiciel",
+    "Data Science",
+    "DevOps",
+    "Reseaux et IoT",
+    "Autre"
+  ],
+  "random_seed": 42,
+  "dataset_source": "arXiv",
+  "label_origin": "source_weak_label",
+  "human_validated": false,
+  "original_training_documents": 560,
+  "augmented_training_examples": 2238,
+  "validation_documents": 120,
+  "cv_folds": 5,
+  "configurations": 80,
+  "best_parameters": {
+    "classifier__C": 5,
+    "classifier__class_weight": "balanced",
+    "tfidf__min_df": 2,
+    "tfidf__ngram_range": [
+      1,
+      2
+    ],
+    "tfidf__sublinear_tf": true
+  },
+  "best_cv_f1_macro": 0.6821869844866162,
+  "optimization_seconds": 287.11009519995423,
+  "validation_full_metrics": {
+    "accuracy": 0.8166666666666667,
+    "precision_macro": 0.8413984300013713,
+    "recall_macro": 0.8166666666666667,
+    "f1_macro": 0.8163061992466192
+  },
+  "validation_short_metrics": {
+    "accuracy": 0.7583333333333333,
+    "precision_macro": 0.7581709956709957,
+    "recall_macro": 0.7583333333333333,
+    "f1_macro": 0.7539200047264564
+  },
+  "evaluation_type": "weak_label_validation",
+  "independent_rss_test_completed": false,
+  "model_sha256": "344389506bc729524660f3361b73235c58aa351a53b4d65d039a53c5e5c92a06"
+}

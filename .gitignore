@@ -13,3 +13,9 @@ chroma_db/
 .vscode/
 .idea/
 .pytest_cache/
+
+# Machine Learning - local datasets and artifacts
+machine_learning/datasets/raw/
+machine_learning/datasets/processed/
+machine_learning/artifacts/
+.ipynb_checkpoints/

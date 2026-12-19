@@ -1,0 +1,67 @@
+{
+  "model_version": "v1",
+  "selected_model": "Logistic Regression",
+  "selection_metric": "f1_macro",
+  "random_seed": 42,
+  "sklearn_version": "1.9.1",
+  "categories": [
+    "Intelligence artificielle",
+    "Cybersecurite",
+    "Cloud Computing",
+    "Developpement logiciel",
+    "Data Science",
+    "DevOps",
+    "Reseaux et IoT",
+    "Autre"
+  ],
+  "dataset_source": "arXiv",
+  "label_origin": "source_weak_label",
+  "evaluation_type": "internal_weak_label_test",
+  "human_validated": false,
+  "train_count": 560,
+  "validation_count": 120,
+  "final_training_count": 680,
+  "test_count": 120,
+  "final_training_seconds": 0.8379784999997355,
+  "validation_results": [
+    {
+      "model": "Naive Bayes",
+      "accuracy": 0.775,
+      "precision_macro": 0.8141457704876822,
+      "recall_macro": 0.775,
+      "f1_macro": 0.7728646920558673,
+      "training_seconds": 0.4788461999851279,
+      "vocabulary_size": 16837
+    },
+    {
+      "model": "Logistic Regression",
+      "accuracy": 0.825,
+      "precision_macro": 0.8547879204129205,
+      "recall_macro": 0.825,
+      "f1_macro": 0.8278672298894633,
+      "training_seconds": 0.6180663999984972,
+      "vocabulary_size": 16837
+    },
+    {
+      "model": "Linear SVM",
+      "accuracy": 0.8,
+      "precision_macro": 0.8114462131006248,
+      "recall_macro": 0.8,
+      "f1_macro": 0.7981635569504034,
+      "training_seconds": 0.3955945000052452,
+      "vocabulary_size": 16837
+    }
+  ],
+  "test_metrics": {
+    "accuracy": 0.7416666666666667,
+    "precision_macro": 0.7473308554190907,
+    "recall_macro": 0.7416666666666667,
+    "f1_macro": 0.7362470922276957
+  },
+  "split_sha256": {
+    "train": "4c51d10df3503d7d45ef2b0ae570085abfc9273775614989aeb5b7054f950788",
+    "validation": "edd62f838a521ad48d4eda8628a4f5d081edcc6820e7131143e07ef8cc5327d7",
+    "test": "ef5875e836cdb2c266e5535e5e31eb2c42e82ec956f9eb28ab0c63c4bd48b7ce"
+  },
+  "model_sha256": "12bd36cf2c844c7651b872e6f936fbbf219fb0c5496b7fdb6f1f824e4658f55c"
+}

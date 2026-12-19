@@ -1060,3 +1060,19 @@ The targeted reporting and scheduler suite also passed
 
 See [Weekly reporting](docs/weekly-reporting.md) for
 the validation procedure and remaining limitations.
+
+## Machine Learning and Human-in-the-Loop
+
+TechWatch AI includes independently trained local classifiers
+based on TF-IDF and Logistic Regression.
+
+- Trained models V1 and V2
+- Training and evaluation scripts
+- Classification metrics and confusion matrices
+- Human-in-the-Loop annotation dashboard
+
+See the [Machine Learning documentation](machine_learning/README.md)
+for installation, local prediction and annotation instructions.
+
+The V3 model and hybrid ML/Gemini production integration
+remain planned improvements.

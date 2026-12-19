@@ -1,0 +1,14 @@
+                           precision    recall  f1-score   support
+
+Intelligence artificielle       0.50      0.47      0.48        15
+            Cybersecurite       0.73      0.53      0.62        15
+          Cloud Computing       0.93      0.87      0.90        15
+   Developpement logiciel       0.65      0.87      0.74        15
+             Data Science       0.81      0.87      0.84        15
+                   DevOps       0.94      1.00      0.97        15
+           Reseaux et IoT       0.87      0.87      0.87        15
+                    Autre       0.64      0.60      0.62        15
+
+                 accuracy                           0.76       120
+                macro avg       0.76      0.76      0.75       120
+             weighted avg       0.76      0.76      0.75       120
