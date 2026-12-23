@@ -1,0 +1,42 @@
+{
+  "model_version": "v3",
+  "selected_model": "Logistic Regression",
+  "sklearn_version": "1.9.1",
+  "categories": [
+    "Intelligence artificielle",
+    "Cybersecurite",
+    "Cloud Computing",
+    "Developpement logiciel",
+    "Data Science",
+    "DevOps",
+    "Reseaux et IoT",
+    "Autre"
+  ],
+  "random_seed": 42,
+  "training_documents": 799,
+  "initial_candidates": 799,
+  "training_origins": {
+    "arxiv_weak_label": 560,
+    "ai_preannotation": 237,
+    "human_validated": 2
+  },
+  "category_distribution": {
+    "Intelligence artificielle": 155,
+    "Autre": 130,
+    "Cybersecurite": 106,
+    "DevOps": 102,
+    "Cloud Computing": 79,
+    "Reseaux et IoT": 78,
+    "Data Science": 75,
+    "Developpement logiciel": 74
+  },
+  "sample_weights": {
+    "human_validated": 1.5,
+    "ai_preannotation": 0.8,
+    "arxiv_weak_label": 0.4
+  },
+  "test_documents": 100,
+  "independent_rss_test_completed": false,
+  "evaluation_type": "pending_independent_evaluation",
+  "model_sha256": "6c2e0e8f26a46382c545b4ae86dc677ce5661784e95eb8930c8468a6e7e3a0cc"
+}

@@ -1076,3 +1076,11 @@ for installation, local prediction and annotation instructions.
 
 The V3 model and hybrid ML/Gemini production integration
 remain planned improvements.
+
+## Machine Learning
+
+TechWatch AI integre trois modeles locaux de classification
+des articles technologiques, accessibles depuis Streamlit
+et FastAPI, sans consommation du quota Gemini.
+
+[Documentation et evaluation Machine Learning](docs/MACHINE_LEARNING.md)

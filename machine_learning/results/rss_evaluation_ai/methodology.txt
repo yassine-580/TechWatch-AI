@@ -1,0 +1,7 @@
+Reference: ai
+AI-generated provisional labels: agreement, not human-ground-truth accuracy.
+Documents: 100
+Eight fixed categories; macro averages include all eight.
+Full-set scores are primary; unflagged subset is descriptive only.
+The same assistant family supplied some training pseudo-labels.
+No model fitting or threshold selection was performed by this script.

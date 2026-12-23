@@ -17,3 +17,6 @@ chroma_db
 backend/reports/generated
 .vscode
 .idea
+machine_learning/datasets/
+machine_learning/notebooks/
+machine_learning/results/

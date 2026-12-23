@@ -1,4 +1,4 @@
-﻿"""Point d'entree de l'API FastAPI TechWatch AI."""
+"""Point d'entree de l'API FastAPI TechWatch AI."""
 
 import asyncio
 import logging
@@ -40,6 +40,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 app = FastAPI(title="TechWatch AI API", lifespan=lifespan)
 app.include_router(router)
 app.include_router(ai_router)
+from backend.api.ml_routes import router as ml_router
+app.include_router(ml_router)
 
 
 @app.get("/health", tags=["health"])

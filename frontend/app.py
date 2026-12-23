@@ -154,6 +154,7 @@ with st.sidebar:
             "Assistant IA",
             "Recherche sémantique",
             "Analyse d'article",
+            "Machine Learning",
         ],
     )
 
@@ -578,3 +579,9 @@ elif page == "Analyse d'article":
                                 )
 
                                 st.progress(value / maximum)
+
+elif page == "Machine Learning":
+
+    from frontend.ml_dashboard import show_ml_dashboard
+
+    show_ml_dashboard(API_URL)

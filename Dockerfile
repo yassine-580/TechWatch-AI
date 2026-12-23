@@ -8,13 +8,24 @@ ENV PYTHONPATH=/app
 WORKDIR /app
 
 COPY requirements.txt .
+COPY requirements-ml.txt .
 
 RUN python -m pip install --upgrade pip \
-    && python -m pip install -r requirements.txt \
+    && python -m pip install -r requirements.txt -r requirements-ml.txt \
     && python -m pip check
 
 COPY backend ./backend
 COPY frontend ./frontend
+
+COPY machine_learning/artifacts/techwatch_ml_v1.joblib ./machine_learning/artifacts/
+COPY machine_learning/artifacts/techwatch_ml_v1_metadata.json ./machine_learning/artifacts/
+
+COPY machine_learning/artifacts/techwatch_ml_v2.joblib ./machine_learning/artifacts/
+COPY machine_learning/artifacts/techwatch_ml_v2_metadata.json ./machine_learning/artifacts/
+
+COPY machine_learning/artifacts/techwatch_ml_v3.joblib ./machine_learning/artifacts/
+COPY machine_learning/artifacts/techwatch_ml_v3_metadata.json ./machine_learning/artifacts/
+
 COPY tests ./tests
 COPY .streamlit ./.streamlit
 
